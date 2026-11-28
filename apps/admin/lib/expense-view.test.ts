@@ -1,0 +1,64 @@
+// 会計の画面で使う純粋関数の検査（node --test）。
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { daysSince, groupQueue, hintTexts, matchHints, previewTotal, receiptProblem, statusView, yen, type ExpenseRequest, type Rule } from "./expense-view.ts";
+
+test("合計の目安は 数量×単価＋送料−割引", () => {
+  assert.equal(previewTotal(3, 1200, 500, 100), 4000);
+  assert.equal(previewTotal(1, 0, 0, 0), 0);
+});
+
+test("金額は円で桁区切りする", () => {
+  assert.equal(yen(1234567), "1,234,567円");
+  assert.equal(yen(-500), "−500円");
+});
+
+test("状態は内部名ではなく、利用者向けの言葉と記号で表す", () => {
+  for (const s of ["draft", "submitted", "returned", "approved", "purchased", "receipt_submitted", "receipt_verified", "settled", "rejected", "cancelled"]) {
+    const v = statusView(s);
+    assert.ok(v.label && v.icon, s);
+    assert.ok(!/[a-z_]{4,}/.test(v.label), `内部名が見えている: ${v.label}`);
+  }
+  assert.equal(statusView("unknown").label, "状態を確認中");
+});
+
+test("購入日からの経過日数", () => {
+  const now = new Date(2026, 10, 29);
+  assert.equal(daysSince("2026-11-19", now), 10);
+  assert.equal(daysSince("2026-11-29", now), 0);
+  assert.equal(daysSince("2026-12-05", now), 0);
+  assert.equal(daysSince(null, now), null);
+  assert.equal(daysSince("不明", now), null);
+});
+
+test("待ち行列は状態ごとに分け、領収書未提出は古い購入日から並べる", () => {
+  const mk = (id: string, status: string, purchasedOn: string | null) => ({ id, status, purchasedOn }) as unknown as ExpenseRequest;
+  const g = groupQueue([mk("a", "submitted", null), mk("b", "purchased", "2026-11-20"), mk("c", "purchased", "2026-11-01"), mk("d", "settled", null), mk("e", "receipt_verified", null)]);
+  assert.deepEqual(g.submitted.map((r) => r.id), ["a"]);
+  assert.deepEqual(g.purchased.map((r) => r.id), ["c", "b"]);
+  assert.deepEqual(g.receipt_verified.map((r) => r.id), ["e"]);
+  assert.equal(g.receipt_submitted.length, 0);
+});
+
+test("規則の注意喚起は、キーワードに当たったものだけ（大文字小文字を区別しない）", () => {
+  const rules: Rule[] = [
+    { id: "1", name: "通信費", description: "", kind: "ai_hint", keywords: ["wifi", "回線"] },
+    { id: "2", name: "確認", description: "", kind: "confirm", keywords: ["wifi"] },
+    { id: "3", name: "空", description: "", kind: "ai_hint", keywords: [] },
+  ];
+  assert.deepEqual(matchHints(rules, "モバイルWiFiルーター").map((r) => r.id), ["1"]);
+  assert.deepEqual(matchHints(rules, "ケーブル"), []);
+});
+
+test("商品情報の注意喚起は文字列にそろえる", () => {
+  assert.deepEqual(hintTexts([{ name: "通信費", message: "認められません" }, "個人用品の可能性", {}]), ["通信費：認められません", "個人用品の可能性"]);
+  assert.deepEqual(hintTexts(undefined), []);
+});
+
+test("領収書のファイルは形式と10MiBで検査する", () => {
+  assert.equal(receiptProblem({ name: "a.pdf", size: 1000, type: "application/pdf" }), null);
+  assert.equal(receiptProblem({ name: "a.HEIC", size: 1000, type: "" }), null);
+  assert.match(receiptProblem({ name: "a.zip", size: 1000, type: "application/zip" }) ?? "", /PDF/);
+  assert.match(receiptProblem({ name: "a.pdf", size: 10 * 1024 * 1024 + 1, type: "application/pdf" }) ?? "", /10MiB/);
+});

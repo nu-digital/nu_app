@@ -6,6 +6,7 @@ import "@charcoal-ui/theme/css/v2/light.css";
 import "./globals.css";
 import "./charcoal-theme.css";
 import "./ui.css";
+import "./expense.css";
 import MotionProvider from "@/components/MotionProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 
