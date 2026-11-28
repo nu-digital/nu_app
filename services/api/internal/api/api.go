@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,6 +21,7 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/auth/ratelimit"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
 	"github.com/nu-digital/nu_app/services/api/internal/authz"
+	"github.com/nu-digital/nu_app/services/api/internal/gdrive"
 	"github.com/nu-digital/nu_app/services/api/internal/httpx"
 	"github.com/nu-digital/nu_app/services/api/internal/media"
 	"github.com/nu-digital/nu_app/services/api/internal/notify"
@@ -42,6 +44,10 @@ type Deps struct {
 
 	// Media は画像の保存先（MEDIA_DIR）。nilならメディアのAPIは503。
 	Media *media.Store
+	// Fetcher は商品ページ・画像の取得（SSRF対策つき）。nilなら safefetch.New()（本番）。試験では偽物に差し替える。
+	Fetcher ProductFetcher
+	// Drive は領収書の保存先（Google Drive）。nilなら領収書のAPIは503（GOOGLE_NOT_CONFIGURED）。
+	Drive gdrive.Store
 	// MediaLimits は取り込みの上限（ゼロ値なら既定）。
 	MediaLimits MediaLimits
 	// OnMediaDecode はテスト専用（本番ではnil）。同時デコードの枠を持っている間、入るとき(true)・出るとき(false)に呼ばれる。
@@ -59,7 +65,11 @@ type server struct {
 	Deps
 	// saves はコンテンツの保存系の頻度制限（利用者ごと）。
 	saves *saveLimiter
-	media mediaState
+	// driveMu は領収書のフォルダ（年度/月/種類）を作る処理を直列にする（同時に同じフォルダを2つ作らない）。
+	driveMu sync.Mutex
+	// productLim は商品情報の取得の回数制限。
+	productLim productLimiter
+	media      mediaState
 }
 
 // authCtx は検証済みセッション。
@@ -155,6 +165,12 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /expense/requests/{id}", s.updateExpenseRequest)
 	mux.HandleFunc("POST /expense/requests/{id}/transition", s.transitionExpenseRequest)
 	mux.HandleFunc("GET /expense/summary", s.expenseSummary)
+	mux.HandleFunc("POST /expense/product-info", s.productInfo)
+	mux.HandleFunc("GET /expense/product-image", s.productImage)
+	mux.HandleFunc("POST /expense/requests/{id}/receipts", s.uploadReceipt)
+	mux.HandleFunc("GET /expense/requests/{id}/receipts", s.listReceipts)
+	mux.HandleFunc("POST /expense/requests/{id}/receipts/decision", s.decideReceipts)
+	mux.HandleFunc("GET /expense/receipts/{id}/file", s.receiptFile)
 	mux.HandleFunc("GET /admin/contents/published-search", s.searchPublishedContents)
 	mux.HandleFunc("GET /admin/legacy-authors", s.listLegacyAuthors)
 	mux.HandleFunc("POST /admin/legacy-authors/{id}/permit", s.permitLegacyAuthor)
@@ -210,6 +226,15 @@ func (s *server) bodyAndType(next http.Handler) http.Handler {
 		if r.Method == http.MethodPost && r.URL.Path == "/media" {
 			// 画像のアップロードだけは、生のバイト列（JSON以外）と大きな本文を受ける。上限・形式の検査はハンドラー側
 			r.Body = http.MaxBytesReader(w, r.Body, media.MaxBytes(media.CMS)+4096)
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/expense/requests/") && strings.HasSuffix(r.URL.Path, "/receipts") {
+			// 領収書のアップロード（multipart/form-data）。本文の上限・形式の検査はハンドラー側（10MiB・マジックバイト）
+			if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+				httpx.Error(w, r, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "multipart/form-dataで送信してください")
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -92,3 +92,28 @@ WHERE h.request_id = $1 ORDER BY h.id;
 -- name: ExpenseSummaryItems :many
 SELECT status, planned_total_yen, actual_total_yen, COALESCE(category_id::text, '')::text AS category, COALESCE(project_id::text, '')::text AS project
 FROM expense_requests WHERE fiscal_year_id = $1;
+
+-- name: ListReceipts :many
+SELECT * FROM expense_receipts WHERE request_id = $1 ORDER BY seq;
+
+-- name: GetReceipt :one
+SELECT * FROM expense_receipts WHERE id = $1;
+
+-- name: NextReceiptSeq :one
+SELECT (COALESCE(max(seq), 0) + 1)::int FROM expense_receipts WHERE request_id = $1;
+
+-- name: InsertReceipt :one
+INSERT INTO expense_receipts (request_id, seq, drive_file_id, file_name, original_name, mime, size_bytes, sha256, uploaded_by)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *;
+
+-- name: SetReceiptStatus :exec
+UPDATE expense_receipts SET status = $2, decided_by = $3, decided_at = now(), note = $4 WHERE id = $1;
+
+-- name: SupersedeReceipt :execrows
+UPDATE expense_receipts SET status = 'superseded', decided_by = $3, decided_at = now() WHERE id = $1 AND request_id = $2 AND status <> 'superseded';
+
+-- name: ActiveReceiptWithHash :one
+SELECT count(*) FROM expense_receipts WHERE request_id = $1 AND sha256 = $2 AND status IN ('submitted', 'verified');
+
+-- name: SetRequestStatusSimple :one
+UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING *;

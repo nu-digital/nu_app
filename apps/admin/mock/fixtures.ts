@@ -142,6 +142,8 @@ export function seed() {
     { eventType: "expense.purchased", label: "会計: 購入報告", enabled: true, discordChannelId: null, updatedAt: T },
     { eventType: "expense.settled", label: "会計: 精算完了", enabled: true, discordChannelId: null, updatedAt: T },
     { eventType: "expense.budget_warning", label: "会計: 予算超過の警告", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.receipt_submitted", label: "会計: 領収書の提出・差し替え", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.receipt_decided", label: "会計: 領収書の確認・差し戻し", enabled: true, discordChannelId: null, updatedAt: T },
   ];
 
   const deliveries: Delivery[] = [

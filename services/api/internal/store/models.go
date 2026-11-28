@@ -223,6 +223,24 @@ type ExpenseHistory struct {
 	Note       string
 }
 
+type ExpenseReceipt struct {
+	ID           pgtype.UUID
+	RequestID    pgtype.UUID
+	Seq          int32
+	DriveFileID  string
+	FileName     string
+	OriginalName string
+	Mime         string
+	SizeBytes    int64
+	Sha256       string
+	UploadedBy   pgtype.UUID
+	UploadedAt   pgtype.Timestamptz
+	Status       string
+	DecidedBy    pgtype.UUID
+	DecidedAt    pgtype.Timestamptz
+	Note         string
+}
+
 type ExpenseRequest struct {
 	ID                  pgtype.UUID
 	Seq                 int64
