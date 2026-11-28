@@ -1,6 +1,7 @@
 // 開発用モックAPIの応答（HTTPに依存しない部分）。server.ts と、実APIとの契約比較（scripts/compose-smoke.mjs）が使う。
 // 権限の出し分けは実API（docs/AUTHZ.md）に合わせた簡易版。本物の認可の検査には使わない。
 import type { ContentListItem } from "../lib/api.ts";
+import { createExpenseMock } from "./expense.ts";
 import { ROLE_USERS, seed, type Role } from "./fixtures.ts";
 
 export type MockOptions = { empty?: boolean; failPrefix?: string };
@@ -12,6 +13,7 @@ const page = <T>(items: T[]) => ({ items, nextCursor: null });
 export function createMock(opts: MockOptions = {}) {
   const db = seed();
   let uploadSeq = 0;
+  const expenseApi = createExpenseMock(db.now);
   const isAdmin = (r: Role) => r === "admin" || r === "owner";
   const isEditor = (r: Role) => r !== "member";
 
@@ -60,6 +62,10 @@ export function createMock(opts: MockOptions = {}) {
     const list = <T>(items: T[]) => (opts.empty ? [] : items);
     const forbidden = () => err(403, "FORBIDDEN", "この操作を行う権限がありません。");
     let m: RegExpMatchArray | null;
+
+    // 会計（支出申請・予算）
+    const ex = expenseApi(method, p, q, b, role);
+    if (ex) return ex;
 
     // 管理（ユーザー）
     if (p.startsWith("/admin/") || p.startsWith("/owner/")) {

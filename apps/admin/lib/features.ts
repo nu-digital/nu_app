@@ -9,6 +9,7 @@ export type Feature = { key: string; title: string; description: string; href: s
 
 export const FEATURES: Feature[] = [
   { key: "inventory", title: "物品", description: "機材や本を探して、借りる・返す。", href: "/inventory", icon: "24/Archive", tone: "orange" },
+  { key: "expense", title: "購入申請", description: "必要なものを申請して、購入・精算まで進める。", href: "/expense", icon: "24/Shopping", tone: "pink" },
   { key: "contents", title: "記事・作品", description: "活動報告や作品を書いて、公開する。", href: "/contents", icon: "24/Description", tone: "blue" },
   { key: "members", title: "メンバー", description: "メンバーを探して、プロフィールを見る。", href: "/members", icon: "24/Users", tone: "green" },
   { key: "profile", title: "アカウント設定", description: "表示名・アイコン・公開する内容を設定する。", href: "/profile", icon: "24/Person", tone: "violet" },
