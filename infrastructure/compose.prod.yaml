@@ -53,6 +53,13 @@ services:
       # adminコンテナ（Nextの中継）はDockerの内部ネットワークから来る。そこが付けたX-Forwarded-Forの右端をクライアントIPとして使う
       API_TRUSTED_PROXY_CIDRS: ${API_TRUSTED_PROXY_CIDRS:-172.16.0.0/12}
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      # 会計機能のGoogle連携（OAuth。docs/design/phase3-accounting.md §13）。未設定なら連携は無効（会計の画面・APIはそのまま使える）。
+      # 値は.envにだけ置く（Git・ログに出さない）。取得は scripts/google-auth.sh。
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${GOOGLE_OAUTH_REFRESH_TOKEN:-}
+      DRIVE_RECEIPTS_ROOT_FOLDER_ID: ${DRIVE_RECEIPTS_ROOT_FOLDER_ID:-}
+      SHEETS_LEDGER_ID: ${SHEETS_LEDGER_ID:-}
       MEDIA_DIR: /data/media
       GOMEMLIMIT: ${API_GOMEMLIMIT:-768MiB}
     mem_limit: ${API_MEM_LIMIT:-1g}

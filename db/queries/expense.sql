@@ -1,0 +1,94 @@
+-- 会計機能（支出申請）。docs/design/phase3-accounting.md。金額は整数円。
+
+-- name: ListFiscalYears :many
+SELECT * FROM fiscal_years ORDER BY starts_on DESC;
+
+-- name: GetFiscalYear :one
+SELECT * FROM fiscal_years WHERE id = $1;
+
+-- name: FiscalYearForDate :one
+SELECT * FROM fiscal_years WHERE starts_on <= $1 AND ends_on >= $1 ORDER BY starts_on DESC LIMIT 1;
+
+-- name: CreateFiscalYear :one
+INSERT INTO fiscal_years (label, starts_on, ends_on, budget_yen) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: UpdateFiscalYearBudget :one
+UPDATE fiscal_years SET budget_yen = $2 WHERE id = $1 RETURNING *;
+
+-- name: ListAllocations :many
+SELECT a.fiscal_year_id, a.category_id, a.amount_yen, c.name AS category_name
+FROM budget_allocations a JOIN expense_categories c ON c.id = a.category_id
+WHERE a.fiscal_year_id = $1 ORDER BY c.sort_order, c.name;
+
+-- name: UpsertAllocation :exec
+INSERT INTO budget_allocations (fiscal_year_id, category_id, amount_yen) VALUES ($1, $2, $3)
+ON CONFLICT (fiscal_year_id, category_id) DO UPDATE SET amount_yen = EXCLUDED.amount_yen;
+
+-- name: DeleteAllocationsNotIn :exec
+DELETE FROM budget_allocations WHERE fiscal_year_id = $1 AND NOT (category_id = ANY($2::uuid[]));
+
+-- name: ListExpenseCategories :many
+SELECT * FROM expense_categories ORDER BY sort_order, name;
+
+-- name: ListExpenseRules :many
+SELECT * FROM expense_rules ORDER BY created_at, name;
+
+-- name: CreateExpenseRule :one
+INSERT INTO expense_rules (name, description, kind, keywords) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: UpdateExpenseRule :one
+UPDATE expense_rules SET name = $2, description = $3, keywords = $4, active = $5 WHERE id = $1 RETURNING *;
+
+-- name: ListProjects :many
+SELECT * FROM projects ORDER BY (status = 'done'), created_at DESC;
+
+-- name: GetProject :one
+SELECT * FROM projects WHERE id = $1;
+
+-- name: CreateProject :one
+INSERT INTO projects (name, kind, status, content_id, starts_on, ends_on, note, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+
+-- name: UpdateProject :one
+UPDATE projects SET name = $2, kind = $3, status = $4, content_id = $5, starts_on = $6, ends_on = $7, note = $8
+WHERE id = $1 RETURNING *;
+
+-- name: CreateExpenseRequest :one
+INSERT INTO expense_requests (fiscal_year_id, kind, requester_id, category_id, purpose_kind, project_id, title, vendor, url,
+  quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, reason, receipt_confirmed)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *;
+
+-- name: GetExpenseRequest :one
+SELECT * FROM expense_requests WHERE id = $1;
+
+-- name: GetExpenseRequestForUpdate :one
+SELECT * FROM expense_requests WHERE id = $1 FOR UPDATE;
+
+-- name: UpdateExpenseRequestDraft :one
+UPDATE expense_requests SET category_id = $2, purpose_kind = $3, project_id = $4, title = $5, vendor = $6, url = $7,
+  quantity = $8, unit_price_yen = $9, shipping_yen = $10, discount_yen = $11, planned_total_yen = $12, reason = $13,
+  receipt_confirmed = $14, version = version + 1, updated_at = now()
+WHERE id = $1 RETURNING *;
+
+-- name: SetExpenseRequestStatus :one
+UPDATE expense_requests SET status = $2, submitted_at = COALESCE($3, submitted_at), decided_at = COALESCE($4, decided_at),
+  decided_by = COALESCE($5, decided_by), purchased_on = COALESCE($6, purchased_on), actual_total_yen = COALESCE($7, actual_total_yen),
+  reapproval_needed = $8, settled_at = COALESCE($9, settled_at), version = version + 1, updated_at = now()
+WHERE id = $1 RETURNING *;
+
+-- name: ListExpenseRequests :many
+SELECT r.*, COALESCE(p.display_name, '') AS requester_name
+FROM expense_requests r LEFT JOIN profiles p ON p.user_id = r.requester_id
+WHERE r.fiscal_year_id = $1 AND ($2::uuid IS NULL OR r.requester_id = $2) AND ($3::text = '' OR r.status = $3)
+ORDER BY r.created_at DESC LIMIT 500;
+
+-- name: InsertExpenseHistory :exec
+INSERT INTO expense_history (request_id, actor_id, action, from_status, to_status, diff, note) VALUES ($1,$2,$3,$4,$5,$6,$7);
+
+-- name: ListExpenseHistory :many
+SELECT h.*, COALESCE(p.display_name, '') AS actor_name FROM expense_history h LEFT JOIN profiles p ON p.user_id = h.actor_id
+WHERE h.request_id = $1 ORDER BY h.id;
+
+-- name: ExpenseSummaryItems :many
+SELECT status, planned_total_yen, actual_total_yen, COALESCE(category_id::text, '')::text AS category, COALESCE(project_id::text, '')::text AS project
+FROM expense_requests WHERE fiscal_year_id = $1;

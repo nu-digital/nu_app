@@ -279,4 +279,19 @@ var table = []Action{
 	{"admin.notifications.settings.update", "PUT", "/admin/notifications/settings/{eventType}", adminOnly},
 	{"admin.notifications.test", "POST", "/admin/notifications/test", adminOnly},
 	{"admin.notifications.deliveries", "GET", "/admin/notifications/deliveries", adminOnly},
+
+	// 6. 会計（支出申請。docs/design/phase3-accounting.md）
+	{"expense.meta", "GET", "/expense/meta", anyMember},
+	{"expense.years.create", "POST", "/expense/years", adminOnly},
+	{"expense.years.budget", "PUT", "/expense/years/{id}/budget", adminOnly},
+	{"expense.projects.create", "POST", "/expense/projects", anyMember},
+	{"expense.projects.update", "PATCH", "/expense/projects/{id}", adminOnly},
+	{"expense.rules.create", "POST", "/expense/rules", adminOnly},
+	{"expense.rules.update", "PATCH", "/expense/rules/{id}", adminOnly},
+	{"expense.requests.list", "GET", "/expense/requests", anyMember},
+	{"expense.requests.create", "POST", "/expense/requests", anyMember},
+	{"expense.requests.get", "GET", "/expense/requests/{id}", rule{roles: []Role{RoleAdmin}, relations: []relation{requester}}},
+	{"expense.requests.update", "PATCH", "/expense/requests/{id}", rule{relations: []relation{requester}}},
+	{"expense.requests.transition", "POST", "/expense/requests/{id}/transition", anyMember},
+	{"expense.summary", "GET", "/expense/summary", adminOnly},
 }
