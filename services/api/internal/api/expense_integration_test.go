@@ -272,3 +272,53 @@ func TestExpenseAdminAndMeta(t *testing.T) {
 		t.Errorf("未ログイン: %d", rec.Code)
 	}
 }
+
+// 通知: 申請・承認・差し戻し/却下・購入報告・精算がoutboxに積まれ、本文の材料に理由・URL・支払先を入れない。予算を超える承認で警告。
+func TestExpenseNotificationsAndBudgetWarning(t *testing.T) {
+	e, alice, _, root, year, cat, proj := exSetup(t)
+	ctx := context.Background()
+	// 使用可能額を4,000円にして、4,360円の申請を承認すると超過する
+	if rec := e.as(root, "PUT", "/expense/years/"+year+"/budget", `{"budgetYen":4000,"allocations":[]}`); rec.Code != 200 {
+		t.Fatalf("予算: %d", rec.Code)
+	}
+	_, r := e.exCreate(alice, reqBody(cat, proj, ""))
+	e.exTransition(alice, r.ID, `{"to":"submitted"}`)
+	e.exTransition(root, r.ID, `{"to":"approved"}`)
+	e.exTransition(alice, r.ID, `{"to":"purchased","actualYen":5940,"purchasedOn":"2026-11-02"}`)
+	e.pool.Exec(ctx, `UPDATE expense_requests SET status='receipt_verified' WHERE id=$1`, r.ID) // 領収書の確認はP5。精算の通知だけ確認するため直接進める
+	if code, _, body := e.exTransition(root, r.ID, `{"to":"settled"}`); code != 200 {
+		t.Fatalf("精算: %d %s", code, body)
+	}
+	count := func(ev string) int {
+		var n int
+		_ = e.pool.QueryRow(ctx, `SELECT count(*) FROM notification_outbox WHERE event_type=$1`, ev).Scan(&n)
+		return n
+	}
+	for ev, want := range map[string]int{"expense.requested": 1, "expense.approved": 1, "expense.purchased": 1, "expense.settled": 1, "expense.budget_warning": 1, "expense.declined": 0} {
+		if got := count(ev); got != want {
+			t.Errorf("%s: %d件（期待 %d）", ev, got, want)
+		}
+	}
+	var all string
+	_ = e.pool.QueryRow(ctx, `SELECT string_agg(payload_json::text, ' ') FROM notification_outbox WHERE event_type LIKE 'expense.%'`).Scan(&all)
+	for _, secret := range []string{"展示の装飾", "shop.example", "ショップ"} {
+		if contains(all, secret) {
+			t.Errorf("通知の材料に機密が入っている: %s", secret)
+		}
+	}
+	if !contains(all, "/expense/requests/"+r.ID) || !contains(all, "E-") {
+		t.Errorf("リンク・番号が無い: %s", all)
+	}
+	// 却下の通知
+	_, r2 := e.exCreate(alice, reqBody(cat, proj, ""))
+	e.exTransition(alice, r2.ID, `{"to":"submitted"}`)
+	e.exTransition(root, r2.ID, `{"to":"rejected","note":"対象外"}`)
+	if got := count("expense.declined"); got != 1 {
+		t.Errorf("却下の通知: %d", got)
+	}
+	// 理由（却下のメモ）は通知に入らない
+	_ = e.pool.QueryRow(ctx, `SELECT string_agg(payload_json::text, ' ') FROM notification_outbox WHERE event_type='expense.declined'`).Scan(&all)
+	if contains(all, "対象外") {
+		t.Error("却下の理由が通知に入っている")
+	}
+}

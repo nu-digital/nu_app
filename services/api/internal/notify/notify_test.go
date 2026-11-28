@@ -258,3 +258,25 @@ func TestBackoff(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatExpenseNotifications(t *testing.T) {
+	p := []byte(`{"v":1,"itemName":"テーブル@everyone\nクロス","number":"E-00042","amountYen":1234567,"actor":"表示名","link":"https://app.example.invalid/expense/requests/x","outcome":"rejected"}`)
+	for ev, want := range map[string]string{"expense.requested": "新しい申請", "expense.approved": "承認しました", "expense.purchased": "購入報告", "expense.settled": "精算が完了", "expense.declined": "却下しました"} {
+		msg, err := Format(ev, "id1", p)
+		if err != nil || !strings.Contains(msg, want) || !strings.Contains(msg, "E-00042") || !strings.Contains(msg, "1,234,567円") || !strings.Contains(msg, "https://app.example.invalid/expense/requests/x") || !strings.Contains(msg, "通知ID: id1") {
+			t.Errorf("%s: %q %v", ev, msg, err)
+		}
+		if strings.Contains(msg, "@everyone") || strings.Contains(msg, "テーブル＠everyone\n") {
+			t.Errorf("%s: メンション・改行が無効化されていない: %q", ev, msg)
+		}
+	}
+	if msg, _ := Format("expense.declined", "i", []byte(`{"v":1,"itemName":"x","number":"E-1","outcome":"returned"}`)); !strings.Contains(msg, "差し戻しました") {
+		t.Errorf("差し戻し: %q", msg)
+	}
+	if msg, err := Format("expense.budget_warning", "i", []byte(`{"v":1,"number":"E-1","amountYen":940}`)); err != nil || !strings.Contains(msg, "超過 940円") {
+		t.Errorf("予算警告: %q %v", msg, err)
+	}
+	if yen(-1500) != "-1,500" || yen(999) != "999" || yen(1000) != "1,000" {
+		t.Error("yen")
+	}
+}

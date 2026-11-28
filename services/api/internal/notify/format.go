@@ -20,6 +20,10 @@ type payload struct {
 	Kind      string `json:"kind"`
 	Target    string `json:"target"`
 	Delta     int    `json:"delta"`
+	Number    string `json:"number"`
+	AmountYen int64  `json:"amountYen"`
+	Outcome   string `json:"outcome"`
+	Link      string `json:"link"`
 	Location  string `json:"location"` // 返却: 返却した場所（任意）
 }
 
@@ -89,6 +93,26 @@ func Format(eventType, id string, payloadJSON []byte) (string, error) {
 			kind = "作品"
 		}
 		msg = fmt.Sprintf("【公開】%s「%s」を公開しました", kind, clean(p.ItemName, 200))
+	case "expense.requested", "expense.approved", "expense.declined", "expense.purchased", "expense.settled":
+		label := map[string]string{"expense.requested": "【支出申請】新しい申請", "expense.approved": "【支出申請】承認しました", "expense.purchased": "【支出申請】購入報告", "expense.settled": "【支出申請】精算が完了しました"}[eventType]
+		if eventType == "expense.declined" {
+			label = "【支出申請】差し戻しました"
+			if p.Outcome == "rejected" {
+				label = "【支出申請】却下しました"
+			}
+		}
+		msg = fmt.Sprintf("%s: %s「%s」 %s円", label, clean(p.Number, 20), clean(p.ItemName, 60), yen(p.AmountYen))
+		if p.Actor != "" {
+			msg += fmt.Sprintf("（%sさん）", clean(p.Actor, 64))
+		}
+		if p.Link != "" {
+			msg += "\n" + clean(p.Link, 300)
+		}
+	case "expense.budget_warning":
+		msg = fmt.Sprintf("【予算】購入済みと購入予定の合計が使用可能額を超えています（超過 %s円）。申請 %s の承認がきっかけです。", yen(p.AmountYen), clean(p.Number, 20))
+		if p.Link != "" {
+			msg += "\n" + clean(p.Link, 300)
+		}
 	default:
 		return "", fmt.Errorf("未対応の通知種別です")
 	}
@@ -100,4 +124,20 @@ func count(p payload) string {
 		return ""
 	}
 	return fmt.Sprintf("%d個", p.Quantity)
+}
+
+// yen は3桁区切りの金額（負の値は先頭に-）。
+func yen(n int64) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := fmt.Sprintf("%d", n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	if neg {
+		return "-" + s
+	}
+	return s
 }
