@@ -911,7 +911,10 @@ func (s *server) transitionExpenseRequest(w http.ResponseWriter, r *http.Request
 			FromStatus: pgtype.Text{String: cur.Status, Valid: true}, ToStatus: pgtype.Text{String: row.Status, Valid: true}, Diff: db, Note: note}); err != nil {
 			return err
 		}
-		return s.requestAudit(r.Context(), q, a.Identity.UserID, id, "expense.request_"+row.Status, map[string]any{"number": requestNumber(row.Seq), "from": cur.Status})
+		if err := s.requestAudit(r.Context(), q, a.Identity.UserID, id, "expense.request_"+row.Status, map[string]any{"number": requestNumber(row.Seq), "from": cur.Status}); err != nil {
+			return err
+		}
+		return s.notifyExpense(r.Context(), q, a, row, cur, actor)
 	})
 	if err != nil {
 		s.writeTxErr(w, r, err)
@@ -1018,4 +1021,74 @@ func (s *server) expenseSummary(w http.ResponseWriter, r *http.Request) {
 		"receiptMissing": sum.ReceiptMissing, "receiptPending": sum.ReceiptPending, "settlePending": sum.SettlePending, "consumptionRate": sum.ConsumptionRate,
 		"byCategory": mk(sum.ByCategory, catName, "（カテゴリなし）", true), "byProject": mk(sum.ByProject, projName, "（紐付けなし）", false),
 	})
+}
+
+// notifyExpense は状態遷移に合わせて通知をoutboxに積む（同じトランザクション。Discordの障害で業務は戻らない）。
+// 本文は申請番号・件名（短縮）・金額・リンク・操作した人の表示名だけ（購入理由・URL・支払先・領収書は送らない）。
+func (s *server) notifyExpense(ctx context.Context, q *store.Queries, a authCtx, row, before store.ExpenseRequest, actor expense.Actor) error {
+	var ev string
+	amount := row.PlannedTotalYen
+	outcome := ""
+	switch expense.Status(row.Status) {
+	case expense.Submitted:
+		ev = EventExpenseRequested
+		if row.ReapprovalNeeded && row.ActualTotalYen.Valid {
+			amount = row.ActualTotalYen.Int64
+		}
+	case expense.Approved:
+		ev = EventExpenseApproved
+	case expense.Returned, expense.Rejected:
+		ev, outcome = EventExpenseDeclined, row.Status
+	case expense.Purchased:
+		ev = EventExpensePurchased
+		if row.ActualTotalYen.Valid {
+			amount = row.ActualTotalYen.Int64
+		}
+	case expense.Settled:
+		ev = EventExpenseSettled
+		if row.ActualTotalYen.Valid {
+			amount = row.ActualTotalYen.Int64
+		}
+	default:
+		return nil
+	}
+	link := strings.TrimRight(s.Cfg.AppBaseURL, "/") + "/expense/requests/" + row.ID.String()
+	key := fmt.Sprintf("expense:%s:%s:v%d", row.ID.String(), row.Status, row.Version)
+	if err := s.enqueueNotification(ctx, q, ev, key, NotificationPayload{ItemName: row.Title, Number: requestNumber(row.Seq), AmountYen: amount, Outcome: outcome,
+		Link: link, Actor: s.displayName(ctx, q, a.Identity.UserID)}); err != nil {
+		return err
+	}
+	if expense.Status(row.Status) != expense.Approved {
+		return nil
+	}
+	// 承認で、購入済み＋購入予定の合計が使用可能額を超えたら、予算超過の警告を積む（年度・日ごとに1回）
+	over, err := s.budgetOverrun(ctx, q, row.FiscalYearID)
+	if err != nil || over <= 0 {
+		return err
+	}
+	day := time.Now().In(jstTZ()).Format("2006-01-02")
+	return s.enqueueNotification(ctx, q, EventBudgetWarning, "budget:"+row.FiscalYearID.String()+":"+day, NotificationPayload{Number: requestNumber(row.Seq), AmountYen: over, Link: strings.TrimRight(s.Cfg.AppBaseURL, "/") + "/expense"})
+}
+
+// budgetOverrun は、使用可能額を超えた金額（超えていなければ0以下）。購入済み・購入予定の合計（二重計上なし）を使う。
+func (s *server) budgetOverrun(ctx context.Context, q *store.Queries, year pgtype.UUID) (int64, error) {
+	fy, err := q.GetFiscalYear(ctx, year)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := q.ExpenseSummaryItems(ctx, year)
+	if err != nil {
+		return 0, err
+	}
+	items := make([]expense.Item, 0, len(rows))
+	for _, x := range rows {
+		it := expense.Item{Status: expense.Status(x.Status), PlannedYen: x.PlannedTotalYen}
+		if x.ActualTotalYen.Valid {
+			v := x.ActualTotalYen.Int64
+			it.ActualYen = &v
+		}
+		items = append(items, it)
+	}
+	sum := expense.Summarize(fy.BudgetYen, nil, items)
+	return -sum.AfterScheduled, nil
 }

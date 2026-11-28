@@ -136,6 +136,12 @@ export function seed() {
     { eventType: "inventory.loan_returned", label: "物品の返却", enabled: true, discordChannelId: "100000000000000001", updatedAt: T },
     { eventType: "inventory.correction_created", label: "貸出記録の訂正", enabled: false, discordChannelId: null, updatedAt: T },
     { eventType: "content.published", label: "記事の公開", enabled: false, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.requested", label: "会計: 新しい支出申請", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.approved", label: "会計: 申請の承認", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.declined", label: "会計: 申請の差し戻し・却下", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.purchased", label: "会計: 購入報告", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.settled", label: "会計: 精算完了", enabled: true, discordChannelId: null, updatedAt: T },
+    { eventType: "expense.budget_warning", label: "会計: 予算超過の警告", enabled: true, discordChannelId: null, updatedAt: T },
   ];
 
   const deliveries: Delivery[] = [

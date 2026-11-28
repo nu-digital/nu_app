@@ -24,6 +24,13 @@ const (
 	EventLoanReturned      = "inventory.loan_returned"
 	EventCorrectionCreated = "inventory.correction_created"
 	EventContentPublished  = "content.published"
+	// 会計（第3フェーズ）。本文は番号・件名（短縮）・金額・リンクだけ。理由・URL・支払先・領収書は送らない。
+	EventExpenseRequested = "expense.requested"
+	EventExpenseApproved  = "expense.approved"
+	EventExpenseDeclined  = "expense.declined" // 差し戻し・却下
+	EventExpensePurchased = "expense.purchased"
+	EventExpenseSettled   = "expense.settled"
+	EventBudgetWarning    = "expense.budget_warning"
 )
 
 // NotificationPayload は通知本文の材料。**機密を入れない**（学生証番号・大学メール・氏名・最寄り駅・token・訂正の理由）。
@@ -41,6 +48,11 @@ type NotificationPayload struct {
 	Target    string `json:"target,omitempty"` // 訂正: loan / return
 	Delta     int    `json:"delta,omitempty"`
 	Location  string `json:"location,omitempty"` // 返却: 返却した場所
+	// 会計
+	Number    string `json:"number,omitempty"`    // 申請番号（E-00001）
+	AmountYen int64  `json:"amountYen,omitempty"` // 予定額（購入報告・精算は実額）
+	Outcome   string `json:"outcome,omitempty"`   // declined: returned / rejected
+	Link      string `json:"link,omitempty"`      // nu_app上の該当ページ
 }
 
 // enqueueNotification は業務のトランザクションの中でoutboxへ積む。設定が無効なら積まない。
@@ -79,6 +91,12 @@ var eventLabels = map[string]string{
 	EventLoanReturned:      "物品の返却",
 	EventCorrectionCreated: "物品の記録の訂正",
 	EventContentPublished:  "記事・作品の公開",
+	EventExpenseRequested:  "会計: 新しい支出申請",
+	EventExpenseApproved:   "会計: 申請の承認",
+	EventExpenseDeclined:   "会計: 申請の差し戻し・却下",
+	EventExpensePurchased:  "会計: 購入報告",
+	EventExpenseSettled:    "会計: 精算完了",
+	EventBudgetWarning:     "会計: 予算超過の警告",
 }
 
 func toSettingView(r store.NotificationSetting) settingView {
