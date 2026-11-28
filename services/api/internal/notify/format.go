@@ -108,6 +108,24 @@ func Format(eventType, id string, payloadJSON []byte) (string, error) {
 		if p.Link != "" {
 			msg += "\n" + clean(p.Link, 300)
 		}
+	case "expense.receipt_submitted", "expense.receipt_decided":
+		label := "【領収書】提出がありました（確認をお願いします）"
+		if p.Kind == "replaced" {
+			label = "【領収書】差し替えがありました（確認をお願いします）"
+		}
+		if eventType == "expense.receipt_decided" {
+			label = "【領収書】確認しました"
+			if p.Outcome == "rejected" {
+				label = "【領収書】不備のため差し戻しました（再提出が必要です）"
+			}
+		}
+		msg = fmt.Sprintf("%s: %s「%s」", label, clean(p.Number, 20), clean(p.ItemName, 60))
+		if p.Actor != "" {
+			msg += fmt.Sprintf("（%sさん）", clean(p.Actor, 64))
+		}
+		if p.Link != "" {
+			msg += "\n" + clean(p.Link, 300)
+		}
 	case "expense.budget_warning":
 		msg = fmt.Sprintf("【予算】購入済みと購入予定の合計が使用可能額を超えています（超過 %s円）。申請 %s の承認がきっかけです。", yen(p.AmountYen), clean(p.Number, 20))
 		if p.Link != "" {

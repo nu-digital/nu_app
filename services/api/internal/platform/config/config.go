@@ -31,6 +31,9 @@ type Config struct {
 	DiscordBotToken string
 	// MediaDir は画像の保存先（永続ボリューム。絶対パス）。空ならメディアのAPIは503。Git・イメージの外に置く。
 	MediaDir string
+	// Google連携（会計。OAuthのリフレッシュトークン）。すべて秘密または運用の値で、ログに出さない。未設定なら領収書のDrive保存は無効（503）。
+	GoogleClientID, GoogleClientSecret, GoogleRefreshToken string
+	DriveReceiptsRootFolderID                              string
 }
 
 // Load は環境変数を読む。DATABASE_URL と APP_BASE_URL は必須（未設定なら起動しない）。
@@ -75,6 +78,10 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		c.TrustedProxies = append(c.TrustedProxies, p)
 	}
+	c.GoogleClientID = strings.TrimSpace(getenv("GOOGLE_OAUTH_CLIENT_ID"))
+	c.GoogleClientSecret = strings.TrimSpace(getenv("GOOGLE_OAUTH_CLIENT_SECRET"))
+	c.GoogleRefreshToken = strings.TrimSpace(getenv("GOOGLE_OAUTH_REFRESH_TOKEN"))
+	c.DriveReceiptsRootFolderID = strings.TrimSpace(getenv("DRIVE_RECEIPTS_ROOT_FOLDER_ID"))
 	c.MediaDir = strings.TrimSpace(getenv("MEDIA_DIR"))
 	if c.MediaDir != "" && !strings.HasPrefix(c.MediaDir, "/") {
 		return Config{}, errors.New("MEDIA_DIR は絶対パスで指定してください")

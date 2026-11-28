@@ -272,8 +272,17 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| POST | `/expense/product-info` | Member | 商品URLから、商品名・価格・画像などを読み取る（SSRF対策つき。読めない項目は空） |
+| GET | `/expense/product-image` | Member | 商品画像の取得（`?url=`。サーバーが同じ制限で取得して中継） |
+| POST | `/expense/requests/{id}/receipts` | 申請者本人 | 領収書のアップロード（multipart `file`、差し替えは`replaces`）。Google Driveへ原本のまま保存し、成功したときだけ「提出済み」にする |
+| GET | `/expense/requests/{id}/receipts` | 申請者本人／Admin | 領収書の一覧（状態・提出日時・確認のメモ） |
+| POST | `/expense/requests/{id}/receipts/decision` | Admin（自分の申請は不可） | 領収書の確認（`verified`）・不備による差し戻し（`rejected`。理由必須） |
+| GET | `/expense/receipts/{id}/file` | 申請者本人／Admin | 領収書の原本の取得（APIがDriveから中継。Driveのリンクは渡さない） |
 
 - `POST /expense/requests` `{fiscalYearId?, kind, purposeKind, categoryId?, projectId?, title, vendor, url, quantity, unitPriceYen, shippingYen, discountYen, reason, receiptConfirmed}` → 201 申請（状態`draft`）。合計（`plannedTotalYen`）は**サーバーが数量×単価＋送料−割引で計算**し、リクエストの合計値は受け取らない。`quantity`は必須（1〜10000）。`fiscalYearId`を省略すると今日を含む年度。422: 金額・URL・項目の不正。
 - `POST /expense/requests/{id}/transition` `{to, note?, actualYen?, purchasedOn?}`: `to`は`submitted`（申請・再申請）・`approved`・`returned`・`rejected`（`note`必須）・`purchased`（購入報告。`actualYen`と`purchasedOn`必須。実額が予定額＋max(10%,3,000円)を超えると`submitted`へ戻り`reapprovalNeeded`）・`cancelled`・`settled`。**自分の申請は、管理者でも承認・確認・精算できない**（403）。申請時は、件名・理由・カテゴリ・領収書が発行されることの確認が必須（作品制作・イベントは作品/イベントの紐付けも必須）で、満たさないと422。`receipt_submitted`・`receipt_verified`への遷移は領収書のアップロード（P5）が必要で、現在は409 `RECEIPT_REQUIRED`。409 `INVALID_TRANSITION`・`VERSION`。
 - `GET /expense/summary?fiscalYearId=` → 使用可能額・購入済額・購入予定額・未承認申請額・残額・予定反映後残額・未精算額・未配分予算・領収書未提出/確認待ち/精算待ちの件数・カテゴリ別・作品/イベント別（二重計上なし。定義は設計書§5）。
 - 通知: 申請の状態遷移は、同じトランザクションで通知（`expense.requested|approved|declined|purchased|settled`）をoutboxへ積む。承認で予算を超えると`expense.budget_warning`。本文に購入理由・URL・支払先は入れない。通知先は管理者が通知設定で決める（`GET/PUT /admin/notifications/settings`）。
+- 領収書: `POST /expense/requests/{id}/receipts`は申請者本人が、購入報告後（`purchased`・`receipt_submitted`・`receipt_verified`）に使う。**10MiBまで。PDF・JPEG・PNG・WebP・HEICだけ**（先頭のバイト列で判定し、送られたContent-Typeは信用しない）。同じ内容（SHA-256）の二重提出は409 `DUPLICATE`。原本はGoogle Driveの`年度/月/カテゴリ`フォルダに、`購入日_申請番号_連番.拡張子`の名前で保存する（氏名・商品名を含めない）。**Driveへの保存に失敗したら502 `DRIVE_FAILED`で何も変えない**（再試行できる）。認証情報が未設定なら503 `GOOGLE_NOT_CONFIGURED`、認可が失効していれば502で再認可を促す。領収書は削除できず、差し替えは旧ファイルを`superseded`で残す（再確認が必要）。確認（`decision`）は管理者が行い、**自分の申請は確認できない**（403）。通知`expense.receipt_submitted`・`expense.receipt_decided`をoutboxへ。
+- 商品情報: `POST /expense/product-info` `{url}` → 200 `{product:{title,siteName,brand,imageUrl,description,priceYen,priceRaw,currency,sku,sources},hints:[{ruleId,name,description}],finalUrl}`。**読めた項目だけ**を返し、価格が取れない・外貨のときは`priceYen`をnullにする（推測しない）。`hints`は有効な規則（AIの注意喚起）のキーワードに当たった場合の**注意喚起**で、可否の判断ではない。SSRF対策: http/httpsのみ・80/443のみ・接続時にIPを検査（内部・メタデータ・リダイレクト先も）・2MiB・8秒・Cookie/認証なし。422 `FORBIDDEN_URL`・`BAD_URL`、502 `FETCH_FAILED`（読めなかった。手動で入力）、429（1分5回・1日30回）。ログインや403/429を返すサイトは回避しない。
+- `GET /expense/product-image?url=`: 同じ制限で画像（JPEG・PNG・WebP・GIF。マジックバイトで確認・2MiB）を取得して返す（`nosniff`・CSP sandbox）。取得した画像のDBへの保存は物品化（P6）のときに既存の画像処理を通す。

@@ -122,5 +122,11 @@
 | `expense.requests.update` | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.requests.transition` | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） |
 | `expense.summary` | GET | `/expense/summary` | Admin |
+| `expense.product.info` | POST | `/expense/product-info` | Member |
+| `expense.product.image` | GET | `/expense/product-image` | Member |
+| `expense.receipts.upload` | POST | `/expense/requests/{id}/receipts` | 申請者本人 |
+| `expense.receipts.list` | GET | `/expense/requests/{id}/receipts` | 申請者本人／Admin |
+| `expense.receipts.decision` | POST | `/expense/requests/{id}/receipts/decision` | Admin（自分の申請は不可） |
+| `expense.receipts.file` | GET | `/expense/receipts/{id}/file` | 申請者本人／Admin |
 
 職務分掌: 自分の申請の承認・領収書確認・精算は、Admin/Ownerでもできない（`expense.CanTransition`）。会計管理者はAdmin/Ownerが兼ねる（[DECISIONS ACC-1](DECISIONS.md)）。
