@@ -15,7 +15,7 @@ export function setCsrf(token: string) {
   csrfToken = token;
 }
 
-async function call(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<{ status: number; json: unknown; retryAfter?: number }> {
+export async function call(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<{ status: number; json: unknown; retryAfter?: number }> {
   const headers: Record<string, string> = { ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
@@ -39,7 +39,7 @@ async function call(method: string, path: string, body?: unknown, extraHeaders?:
   return { status: res.status, json, retryAfter: Number.isFinite(ra) && ra > 0 ? ra : undefined };
 }
 
-function toError(r: { status: number; json: unknown; retryAfter?: number }): ApiError {
+export function toError(r: { status: number; json: unknown; retryAfter?: number }): ApiError {
   const e = (r.json as { error?: { code?: string; message?: string } } | null)?.error;
   return { status: r.status, code: e?.code ?? "UNKNOWN", message: e?.message ?? "通信に失敗しました。もう一度お試しください。", retryAfter: r.retryAfter, body: r.json };
 }
@@ -165,9 +165,18 @@ export type Member = {
   works?: Work[];
 };
 
-async function ok<T>(r: { status: number; json: unknown; retryAfter?: number }, ...good: number[]): Promise<T> {
+export async function ok<T>(r: { status: number; json: unknown; retryAfter?: number }, ...good: number[]): Promise<T> {
   if (!good.includes(r.status)) throw toError(r);
   return r.json as T;
+}
+
+/** multipart（ファイルのアップロード）。Content-Typeはブラウザーが境界つきで付ける。 */
+export async function callForm(path: string, body: FormData): Promise<{ status: number; json: unknown; retryAfter?: number }> {
+  const res = await fetch(`/api/v1${path}`, { method: "POST", headers: csrfToken ? { "X-CSRF-Token": csrfToken } : {}, body, credentials: "same-origin", cache: "no-store" });
+  const text = await res.text();
+  let json: unknown = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { status: res.status, json };
 }
 
 export const getMyProfile = async () => ok<MyProfile>(await call("GET", "/me/profile"), 200);
