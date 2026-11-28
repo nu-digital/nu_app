@@ -122,6 +122,7 @@
 | `expense.requests.update` | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.requests.transition` | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） |
 | `expense.summary` | GET | `/expense/summary` | Admin |
+| `expense.assist` | POST | `/expense/requests/{id}/assist` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.sync.status` | GET | `/expense/sync` | Admin |
 | `expense.sync.retry` | POST | `/expense/sync/{id}/retry` | Admin |
 | `expense.product.info` | POST | `/expense/product-info` | Member |

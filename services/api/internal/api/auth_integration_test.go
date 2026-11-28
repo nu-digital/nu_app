@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nu-digital/nu_app/services/api/internal/api"
+	"github.com/nu-digital/nu_app/services/api/internal/assist"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/password"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/ratelimit"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
@@ -55,6 +56,8 @@ type env struct {
 	hasher   *password.Hasher
 	// drive は領収書の保存先（偽物。nilなら未設定）。
 	drive gdrive.Store
+	// assist は申請のAI補助（偽物。nilなら未設定）。
+	assist assist.Chat
 	// fetcher は商品ページの取得（偽物。nilなら本物のsafefetch）。
 	fetcher api.ProductFetcher
 	// notifier は接続テスト用のDiscord送信（nilならBot未設定）。
@@ -92,6 +95,7 @@ func (e *env) build() http.Handler {
 		Notifier:         e.notifier,
 		Drive:            e.drive,
 		Fetcher:          e.fetcher,
+		Assist:           e.assist,
 		BeforeOwnerCount: e.hook, BeforeInventoryCheck: e.invHook, BeforeContentSave: e.cmsHook, Media: e.media, MediaLimits: e.mlimits, OnMediaDecode: e.onDecode,
 	})
 }

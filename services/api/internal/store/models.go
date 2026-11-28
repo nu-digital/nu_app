@@ -204,6 +204,18 @@ type EmergencyRecoveryEvent struct {
 	CreatedAt        pgtype.Timestamptz
 }
 
+type ExpenseAiUsage struct {
+	ID           int64
+	At           pgtype.Timestamptz
+	UserID       pgtype.UUID
+	RequestID    pgtype.UUID
+	Purpose      string
+	Model        string
+	InputTokens  int32
+	OutputTokens int32
+	CostMicroUsd int64
+}
+
 type ExpenseCategory struct {
 	ID        pgtype.UUID
 	Name      string

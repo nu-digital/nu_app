@@ -133,6 +133,7 @@ var wantNoRelation = map[string][]string{
 	"expense.requests.update":     nil,
 	"expense.requests.transition": memberUp,
 	"expense.summary":             adminUp,
+	"expense.assist":              nil,
 	"expense.sync.status":         adminUp,
 	"expense.sync.retry":          adminUp,
 	"expense.product.info":        memberUp,
@@ -228,6 +229,10 @@ func TestRelations(t *testing.T) {
 		{"expense.receipts.file", "member", Resource{}, false},
 		{"expense.receipts.file", "admin", Resource{}, true},
 		{"expense.receipts.file", "disabled", Resource{IsRequester: true}, false},
+		// AI補助: 申請者本人だけ（管理者でも他人の下書きは更新できない）
+		{"expense.assist", "member", Resource{IsRequester: true}, true},
+		{"expense.assist", "admin", Resource{}, false},
+		{"expense.assist", "disabled", Resource{IsRequester: true}, false},
 		// 権限昇格の防止: Adminは管理者権限を持つ対象に対して停止・URL発行ができない
 		{"admin.users.status", "admin", Resource{TargetIsAdmin: true}, false},
 		{"admin.users.status", "admin", Resource{TargetIsOwner: true, TargetIsAdmin: true}, false},

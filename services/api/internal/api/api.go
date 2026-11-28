@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/nu-digital/nu_app/services/api/internal/assist"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/password"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/ratelimit"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
@@ -44,6 +45,8 @@ type Deps struct {
 
 	// Media は画像の保存先（MEDIA_DIR）。nilならメディアのAPIは503。
 	Media *media.Store
+	// Assist は申請の下書きを整えるAI（Claude）。nilならAI補助は503。試験では偽物に差し替える（実APIは呼ばない）。
+	Assist assist.Chat
 	// Fetcher は商品ページ・画像の取得（SSRF対策つき）。nilなら safefetch.New()（本番）。試験では偽物に差し替える。
 	Fetcher ProductFetcher
 	// Drive は領収書の保存先（Google Drive）。nilなら領収書のAPIは503（GOOGLE_NOT_CONFIGURED）。
@@ -165,6 +168,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /expense/requests/{id}", s.updateExpenseRequest)
 	mux.HandleFunc("POST /expense/requests/{id}/transition", s.transitionExpenseRequest)
 	mux.HandleFunc("GET /expense/summary", s.expenseSummary)
+	mux.HandleFunc("POST /expense/requests/{id}/assist", s.assistDraft)
 	mux.HandleFunc("GET /expense/sync", s.syncStatus)
 	mux.HandleFunc("POST /expense/sync/{id}/retry", s.syncRetry)
 	mux.HandleFunc("POST /expense/product-info", s.productInfo)

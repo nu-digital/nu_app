@@ -272,6 +272,7 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| POST | `/expense/requests/{id}/assist` | 申請者本人（下書き・差し戻し中のみ） | ぬるとの対話で申請の下書きを整える（AIが使えるのは下書きの更新だけ） |
 | GET | `/expense/sync` | Admin | 台帳（Google Sheets）への同期の状態（モード・件数・止まっているもの・直近の履歴） |
 | POST | `/expense/sync/{id}/retry` | Admin | 競合・失敗で止まった同期の再試行（{id}は申請ID） |
 | POST | `/expense/product-info` | Member | 商品URLから、商品名・価格・画像などを読み取る（SSRF対策つき。読めない項目は空） |
@@ -289,3 +290,4 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - 商品情報: `POST /expense/product-info` `{url}` → 200 `{product:{title,siteName,brand,imageUrl,description,priceYen,priceRaw,currency,sku,sources},hints:[{ruleId,name,description}],finalUrl}`。**読めた項目だけ**を返し、価格が取れない・外貨のときは`priceYen`をnullにする（推測しない）。`hints`は有効な規則（AIの注意喚起）のキーワードに当たった場合の**注意喚起**で、可否の判断ではない。SSRF対策: http/httpsのみ・80/443のみ・接続時にIPを検査（内部・メタデータ・リダイレクト先も）・2MiB・8秒・Cookie/認証なし。422 `FORBIDDEN_URL`・`BAD_URL`、502 `FETCH_FAILED`（読めなかった。手動で入力）、429（1分5回・1日30回）。ログインや403/429を返すサイトは回避しない。
 - `GET /expense/product-image?url=`: 同じ制限で画像（JPEG・PNG・WebP・GIF。マジックバイトで確認・2MiB）を取得して返す（`nosniff`・CSP sandbox）。取得した画像のDBへの保存は物品化（P6）のときに既存の画像処理を通す。
 - 台帳の同期: `GET /expense/sync` → `{mode, counts:{pending,done,conflict,dead}, stuck:[{number,status,attempts,lastError,updatedAt}], log:[{at,number,mode,action,detail}]}`（`mode`は`SHEETS_SYNC_MODE`）。`POST /expense/sync/{id}/retry`は`conflict`・`dead`を`pending`に戻す（手編集との競合は、シート側を直す・または元に戻してから再試行する）。同期は承認以降の申請だけを、申請ID（N列）で行を探して反映する。競合・失敗は通知`expense.sync_failed`。設計は design/phase3-accounting.md §19。
+- AI補助: `POST /expense/requests/{id}/assist` `{messages:[{role:"user"|"assistant",text}], product?:{title,siteName,brand,description,priceRaw,currency,url}}` → 200 `{reply, changed:[項目名], notes:[…], hints:[{ruleId,name,description}], draft:<申請>}`。`messages`は最大12件・各2000文字・合計8000文字で、最後は`user`。`product`は商品情報の読み取り結果（**信頼できないデータ**として扱う）。**AIが使えるのは`update_draft`だけ**（件名・購入先・URL・数量・単価・送料・割引・理由・目的の区分・カテゴリ名・作品/イベント名。申請の確定・承認・領収書の確認・金額の合計の指定はできない）。値は申請の入力と同じ検査（不正なら更新せず`notes`で知らせる）。会話の内容はサーバーに保存しない（使用量だけ`expense_ai_usage`）。**キー未設定・月額上限0・上限超過は503**、利用者ごとに1日30回・1分6回（429）、実Claude APIはテストで呼ばない。

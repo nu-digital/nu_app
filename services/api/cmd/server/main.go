@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nu-digital/nu_app/services/api/internal/api"
+	"github.com/nu-digital/nu_app/services/api/internal/assist"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/password"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/ratelimit"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
@@ -114,6 +115,15 @@ func run(log *slog.Logger) error {
 		}
 	}
 
+	// 申請のAI補助（Claude）。キーと月額の上限（EXPENSE_AI_MONTHLY_LIMIT_USD）が両方ないと無効。キーはログに出さない。
+	var assistant assist.Chat
+	if cfg.ExpenseAIKey != "" && cfg.ExpenseAIMonthlyLimitUSD > 0 {
+		assistant = assist.NewClaude(cfg.ExpenseAIKey, cfg.ExpenseAIModel)
+		log.Info("申請のAI補助を有効にしました", "model", cfg.ExpenseAIModel, "monthlyLimitUSD", cfg.ExpenseAIMonthlyLimitUSD)
+	} else {
+		log.Warn("EXPENSE_AI_API_KEYまたはEXPENSE_AI_MONTHLY_LIMIT_USDが未設定のため、申請のAI補助は無効です")
+	}
+
 	// /healthz・/readyz（インフラ用）と /api/v1（認証付きAPI）を1つのサーバーで提供する。
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", http.StripPrefix("/api/v1", api.New(api.Deps{
@@ -127,6 +137,7 @@ func run(log *slog.Logger) error {
 		Notifier: sender,
 		Media:    mediaStore,
 		Drive:    drive,
+		Assist:   assistant,
 	})))
 	root.Handle("/", httpserver.New(pool, cfg.ReadyTimeout))
 
