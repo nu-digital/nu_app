@@ -21,10 +21,12 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/auth/ratelimit"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
 	"github.com/nu-digital/nu_app/services/api/internal/gdrive"
+	"github.com/nu-digital/nu_app/services/api/internal/gsheets"
 	"github.com/nu-digital/nu_app/services/api/internal/media"
 	"github.com/nu-digital/nu_app/services/api/internal/notify"
 	"github.com/nu-digital/nu_app/services/api/internal/platform/config"
 	"github.com/nu-digital/nu_app/services/api/internal/platform/httpserver"
+	"github.com/nu-digital/nu_app/services/api/internal/sheetsync"
 )
 
 func main() {
@@ -98,6 +100,18 @@ func run(log *slog.Logger) error {
 		log.Info("Google Drive（領収書）の連携を有効にしました")
 	} else {
 		log.Warn("Googleの認証情報が未設定のため、領収書のDrive保存は無効です")
+	}
+
+	// 会計台帳（Google Sheets）への同期。SHEETS_SYNC_MODE が off（既定）なら何もしない。dry-run は書き込まずに履歴だけ残す。
+	if mode := sheetsync.ParseMode(cfg.SheetsSyncMode); mode != sheetsync.ModeOff {
+		dc, ok := drive.(*gdrive.Client)
+		if !ok || cfg.SheetsLedgerID == "" {
+			log.Warn("SHEETS_SYNC_MODEが有効ですが、Googleの認証情報またはSHEETS_LEDGER_IDが未設定のため、台帳の同期は起動しません")
+		} else {
+			syncer := &sheetsync.Syncer{Pool: pool, Sheet: gsheets.New(cfg.SheetsLedgerID, dc), SpreadsheetID: cfg.SheetsLedgerID, Tab: cfg.SheetsLedgerTab, Mode: mode, Log: log, AppBaseURL: cfg.AppBaseURL}
+			go syncer.Run(ctx)
+			log.Info("台帳（Google Sheets）の同期を起動しました", "mode", string(mode))
+		}
 	}
 
 	// /healthz・/readyz（インフラ用）と /api/v1（認証付きAPI）を1つのサーバーで提供する。

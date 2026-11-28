@@ -272,6 +272,8 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| GET | `/expense/sync` | Admin | 台帳（Google Sheets）への同期の状態（モード・件数・止まっているもの・直近の履歴） |
+| POST | `/expense/sync/{id}/retry` | Admin | 競合・失敗で止まった同期の再試行（{id}は申請ID） |
 | POST | `/expense/product-info` | Member | 商品URLから、商品名・価格・画像などを読み取る（SSRF対策つき。読めない項目は空） |
 | GET | `/expense/product-image` | Member | 商品画像の取得（`?url=`。サーバーが同じ制限で取得して中継） |
 | POST | `/expense/requests/{id}/receipts` | 申請者本人 | 領収書のアップロード（multipart `file`、差し替えは`replaces`）。Google Driveへ原本のまま保存し、成功したときだけ「提出済み」にする |
@@ -286,3 +288,4 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - 領収書: `POST /expense/requests/{id}/receipts`は申請者本人が、購入報告後（`purchased`・`receipt_submitted`・`receipt_verified`）に使う。**10MiBまで。PDF・JPEG・PNG・WebP・HEICだけ**（先頭のバイト列で判定し、送られたContent-Typeは信用しない）。同じ内容（SHA-256）の二重提出は409 `DUPLICATE`。原本はGoogle Driveの`年度/月/カテゴリ`フォルダに、`購入日_申請番号_連番.拡張子`の名前で保存する（氏名・商品名を含めない）。**Driveへの保存に失敗したら502 `DRIVE_FAILED`で何も変えない**（再試行できる）。認証情報が未設定なら503 `GOOGLE_NOT_CONFIGURED`、認可が失効していれば502で再認可を促す。領収書は削除できず、差し替えは旧ファイルを`superseded`で残す（再確認が必要）。確認（`decision`）は管理者が行い、**自分の申請は確認できない**（403）。通知`expense.receipt_submitted`・`expense.receipt_decided`をoutboxへ。
 - 商品情報: `POST /expense/product-info` `{url}` → 200 `{product:{title,siteName,brand,imageUrl,description,priceYen,priceRaw,currency,sku,sources},hints:[{ruleId,name,description}],finalUrl}`。**読めた項目だけ**を返し、価格が取れない・外貨のときは`priceYen`をnullにする（推測しない）。`hints`は有効な規則（AIの注意喚起）のキーワードに当たった場合の**注意喚起**で、可否の判断ではない。SSRF対策: http/httpsのみ・80/443のみ・接続時にIPを検査（内部・メタデータ・リダイレクト先も）・2MiB・8秒・Cookie/認証なし。422 `FORBIDDEN_URL`・`BAD_URL`、502 `FETCH_FAILED`（読めなかった。手動で入力）、429（1分5回・1日30回）。ログインや403/429を返すサイトは回避しない。
 - `GET /expense/product-image?url=`: 同じ制限で画像（JPEG・PNG・WebP・GIF。マジックバイトで確認・2MiB）を取得して返す（`nosniff`・CSP sandbox）。取得した画像のDBへの保存は物品化（P6）のときに既存の画像処理を通す。
+- 台帳の同期: `GET /expense/sync` → `{mode, counts:{pending,done,conflict,dead}, stuck:[{number,status,attempts,lastError,updatedAt}], log:[{at,number,mode,action,detail}]}`（`mode`は`SHEETS_SYNC_MODE`）。`POST /expense/sync/{id}/retry`は`conflict`・`dead`を`pending`に戻す（手編集との競合は、シート側を直す・または元に戻してから再試行する）。同期は承認以降の申請だけを、申請ID（N列）で行を探して反映する。競合・失敗は通知`expense.sync_failed`。設計は design/phase3-accounting.md §19。

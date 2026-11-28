@@ -126,6 +126,15 @@ func Format(eventType, id string, payloadJSON []byte) (string, error) {
 		if p.Link != "" {
 			msg += "\n" + clean(p.Link, 300)
 		}
+	case "expense.sync_failed":
+		what := "反映に失敗して止まっています（再試行の上限）"
+		if p.Kind == "conflict" {
+			what = "台帳が手で編集されていたため、反映を止めました（上書きしていません。確認してください）"
+		}
+		msg = fmt.Sprintf("【台帳の同期】Google Sheetsの会計台帳への%s: %s", what, clean(p.Number, 20))
+		if p.Link != "" {
+			msg += "\n" + clean(p.Link, 300)
+		}
 	case "expense.budget_warning":
 		msg = fmt.Sprintf("【予算】購入済みと購入予定の合計が使用可能額を超えています（超過 %s円）。申請 %s の承認がきっかけです。", yen(p.AmountYen), clean(p.Number, 20))
 		if p.Link != "" {
