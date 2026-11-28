@@ -34,6 +34,8 @@ type Config struct {
 	// Google連携（会計。OAuthのリフレッシュトークン）。すべて秘密または運用の値で、ログに出さない。未設定なら領収書のDrive保存は無効（503）。
 	GoogleClientID, GoogleClientSecret, GoogleRefreshToken string
 	DriveReceiptsRootFolderID                              string
+	// 会計台帳（Google Sheets）への同期。SheetsSyncMode は off（既定）・dry-run・on。
+	SheetsLedgerID, SheetsLedgerTab, SheetsSyncMode string
 }
 
 // Load は環境変数を読む。DATABASE_URL と APP_BASE_URL は必須（未設定なら起動しない）。
@@ -82,6 +84,9 @@ func Load(getenv func(string) string) (Config, error) {
 	c.GoogleClientSecret = strings.TrimSpace(getenv("GOOGLE_OAUTH_CLIENT_SECRET"))
 	c.GoogleRefreshToken = strings.TrimSpace(getenv("GOOGLE_OAUTH_REFRESH_TOKEN"))
 	c.DriveReceiptsRootFolderID = strings.TrimSpace(getenv("DRIVE_RECEIPTS_ROOT_FOLDER_ID"))
+	c.SheetsLedgerID = strings.TrimSpace(getenv("SHEETS_LEDGER_ID"))
+	c.SheetsLedgerTab = valueOr(strings.TrimSpace(getenv("SHEETS_LEDGER_TAB")), "支出管理")
+	c.SheetsSyncMode = strings.TrimSpace(getenv("SHEETS_SYNC_MODE"))
 	c.MediaDir = strings.TrimSpace(getenv("MEDIA_DIR"))
 	if c.MediaDir != "" && !strings.HasPrefix(c.MediaDir, "/") {
 		return Config{}, errors.New("MEDIA_DIR は絶対パスで指定してください")

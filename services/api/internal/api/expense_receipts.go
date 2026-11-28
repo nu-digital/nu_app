@@ -19,6 +19,7 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/expense"
 	"github.com/nu-digital/nu_app/services/api/internal/gdrive"
 	"github.com/nu-digital/nu_app/services/api/internal/httpx"
+	"github.com/nu-digital/nu_app/services/api/internal/sheetsync"
 	"github.com/nu-digital/nu_app/services/api/internal/store"
 )
 
@@ -250,6 +251,9 @@ func (s *server) uploadReceipt(w http.ResponseWriter, r *http.Request) {
 			FromStatus: pgtype.Text{String: cur.Status, Valid: true}, ToStatus: pgtype.Text{String: row.Status, Valid: true}, Diff: []byte(`{}`), Note: fmt.Sprintf("領収書%d（%s）", seq, mime)}); err != nil {
 			return err
 		}
+		if err := sheetsync.Enqueue(r.Context(), tx, id.String(), row.Version); err != nil {
+			return err
+		}
 		if err := s.requestAudit(r.Context(), q, a.Identity.UserID, id, "expense.receipt_"+kind, map[string]any{"number": requestNumber(cur.Seq), "seq": seq}); err != nil {
 			return err
 		}
@@ -407,6 +411,9 @@ func (s *server) decideReceipts(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := q.InsertExpenseHistory(r.Context(), store.InsertExpenseHistoryParams{RequestID: id, ActorID: a.Identity.UserID, Action: "receipt_" + recStatus,
 			FromStatus: pgtype.Text{String: cur.Status, Valid: true}, ToStatus: pgtype.Text{String: out.Status, Valid: true}, Diff: []byte(`{}`), Note: note}); err != nil {
+			return err
+		}
+		if err := sheetsync.Enqueue(r.Context(), tx, id.String(), out.Version); err != nil {
 			return err
 		}
 		if err := s.requestAudit(r.Context(), q, a.Identity.UserID, id, "expense.receipt_"+recStatus, map[string]any{"number": requestNumber(cur.Seq), "count": n}); err != nil {

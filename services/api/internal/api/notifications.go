@@ -33,6 +33,7 @@ const (
 	EventBudgetWarning    = "expense.budget_warning"
 	EventReceiptSubmitted = "expense.receipt_submitted" // 領収書の提出・差し替え
 	EventReceiptDecided   = "expense.receipt_decided"   // 領収書の確認・差し戻し
+	EventSyncFailed       = "expense.sync_failed"       // 台帳（Google Sheets）への同期の競合・失敗
 )
 
 // NotificationPayload は通知本文の材料。**機密を入れない**（学生証番号・大学メール・氏名・最寄り駅・token・訂正の理由）。
@@ -101,6 +102,7 @@ var eventLabels = map[string]string{
 	EventBudgetWarning:     "会計: 予算超過の警告",
 	EventReceiptSubmitted:  "会計: 領収書の提出・差し替え",
 	EventReceiptDecided:    "会計: 領収書の確認・差し戻し",
+	EventSyncFailed:        "会計: 台帳（Sheets）の同期の競合・失敗",
 }
 
 func toSettingView(r store.NotificationSetting) settingView {

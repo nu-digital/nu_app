@@ -60,6 +60,9 @@ services:
       GOOGLE_OAUTH_REFRESH_TOKEN: ${GOOGLE_OAUTH_REFRESH_TOKEN:-}
       DRIVE_RECEIPTS_ROOT_FOLDER_ID: ${DRIVE_RECEIPTS_ROOT_FOLDER_ID:-}
       SHEETS_LEDGER_ID: ${SHEETS_LEDGER_ID:-}
+      SHEETS_LEDGER_TAB: ${SHEETS_LEDGER_TAB:-支出管理}
+      # 台帳への同期: off（既定）・dry-run（書き込まず履歴だけ）・on。本番のシートへ書くのは運用責任者の承認後（docs/design/phase3-accounting.md §19）
+      SHEETS_SYNC_MODE: ${SHEETS_SYNC_MODE:-off}
       MEDIA_DIR: /data/media
       GOMEMLIMIT: ${API_GOMEMLIMIT:-768MiB}
     mem_limit: ${API_MEM_LIMIT:-1g}

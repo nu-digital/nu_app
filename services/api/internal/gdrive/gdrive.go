@@ -84,6 +84,9 @@ func New(cfg Config) (*Client, error) {
 
 func (c *Client) Root() string { return c.cfg.RootFolderID }
 
+// AccessToken は、Google APIを呼ぶためのアクセストークン（Sheetsなど、同じOAuthの認可を使う別のクライアントも使う）。
+func (c *Client) AccessToken(ctx context.Context) (string, error) { return c.accessToken(ctx) }
+
 // accessToken はアクセストークン（1時間。期限の1分前に更新）。リフレッシュトークンが失効していれば ErrAuthRevoked。
 func (c *Client) accessToken(ctx context.Context) (string, error) {
 	c.mu.Lock()

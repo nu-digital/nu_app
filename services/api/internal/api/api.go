@@ -165,6 +165,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /expense/requests/{id}", s.updateExpenseRequest)
 	mux.HandleFunc("POST /expense/requests/{id}/transition", s.transitionExpenseRequest)
 	mux.HandleFunc("GET /expense/summary", s.expenseSummary)
+	mux.HandleFunc("GET /expense/sync", s.syncStatus)
+	mux.HandleFunc("POST /expense/sync/{id}/retry", s.syncRetry)
 	mux.HandleFunc("POST /expense/product-info", s.productInfo)
 	mux.HandleFunc("GET /expense/product-image", s.productImage)
 	mux.HandleFunc("POST /expense/requests/{id}/receipts", s.uploadReceipt)
