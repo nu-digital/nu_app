@@ -15,7 +15,7 @@ import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { describe, type Me } from "@/lib/api";
 import {
-  daysSince, decideReceipt, getMeta, getRequest, getSummary, groupQueue, kindLabel, listRequests, matchHints, projectKindLabel, purposeLabel, transition, yen,
+  daysSince, decideReceipts, getMeta, getSummary, listReceipts, groupQueue, kindLabel, listRequests, matchHints, projectKindLabel, purposeLabel, transition, yen,
   type ExpenseRequest, type Meta, type Receipt, type Summary,
 } from "@/lib/expense";
 
@@ -229,29 +229,22 @@ function ReviewBody({ r, onDone }: { r: ExpenseRequest; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const id = r.id;
   useEffect(() => {
-    if (!id) return;
     let alive = true;
-    getRequest(id).then((d) => alive && setReceipts(d.receipts ?? [])).catch((e) => alive && setError(describe(e)));
+    listReceipts(id).then((d) => alive && setReceipts(d.items)).catch((e) => alive && setError(describe(e)));
     return () => {
       alive = false;
     };
   }, [id]);
 
-  async function decide(rc: Receipt, decision: "verified" | "returned") {
-    if (!r || busy) return;
-    if (decision === "returned" && !note.trim()) return setError("差し戻す理由を入力してください。");
+  // 確認・差し戻しは申請の単位（確認待ちの領収書すべて）。状態の遷移（確認済み／購入済みへ戻す）はAPIが行う
+  async function decide(decision: "verified" | "rejected") {
+    if (busy) return;
+    if (decision === "rejected" && !note.trim()) return setError("差し戻す理由を入力してください。");
     setBusy(true);
     setError("");
     try {
-      await decideReceipt(rc.id, decision, decision === "returned" ? note.trim() : undefined);
-      // 領収書の判断で状態が進まない場合に備え、全部確認済みなら「確認済み」へ進める（進んでいれば409で何も起きない）
-      const d = await getRequest(r.id);
-      const live = (d.receipts ?? []).filter((x) => !(d.receipts ?? []).some((y) => y.replaces === x.id));
-      if (d.request.status === "receipt_submitted") {
-        if (decision === "verified" && live.length > 0 && live.every((x) => x.status === "verified")) await transition(r.id, { to: "receipt_verified" }).catch(() => undefined);
-        if (decision === "returned") await transition(r.id, { to: "purchased", note: note.trim() }).catch(() => undefined);
-      }
-      toast("success", decision === "verified" ? "領収書を確認しました。" : "領収書を差し戻しました。");
+      await decideReceipts(r.id, decision, decision === "rejected" ? note.trim() : undefined);
+      toast("success", decision === "verified" ? "領収書を確認しました。精算待ちになります。" : "領収書を差し戻しました。");
       onDone();
     } catch (e) {
       setError(describe(e));
@@ -260,22 +253,18 @@ function ReviewBody({ r, onDone }: { r: ExpenseRequest; onDone: () => void }) {
     }
   }
 
+  const pending = (receipts ?? []).filter((x) => x.status === "submitted").length;
   return (
-        <div>
-          <p><strong>{r.title}</strong>（{r.number}）{yen(r.actualTotalYen ?? r.plannedTotalYen)}</p>
-          <p className="hint">原本を開いて、日付・金額・宛名・内容が申請と合っているか確認してください。</p>
-          {error && <Notice kind="error">{error}</Notice>}
-          {receipts === null && !error ? <Loading /> : (
-            <ReceiptList receipts={receipts ?? []}>
-              {(rc) => rc.status === "submitted" && !(receipts ?? []).some((y) => y.replaces === rc.id) ? (
-                <>
-                  <Button fullWidth={false} disabled={busy} onClick={() => void decide(rc, "verified")}>確認した</Button>
-                  <Button variant="danger" fullWidth={false} disabled={busy} onClick={() => void decide(rc, "returned")}>差し戻す</Button>
-                </>
-              ) : null}
-            </ReceiptList>
-          )}
-          <Textarea id="rc-note" label="差し戻す場合の理由（差し戻すときは必須）" rows={3} maxLength={500} value={note} onChange={setNote} />
-        </div>
+    <div>
+      <p><strong>{r.title}</strong>（{r.number}）{yen(r.actualTotalYen ?? r.plannedTotalYen)}</p>
+      <p className="hint">原本を開いて、日付・金額・宛名・内容が申請と合っているか確認してください。確認・差し戻しは、確認待ちの領収書（{pending}件）をまとめて行います。</p>
+      {error && <Notice kind="error">{error}</Notice>}
+      {receipts === null && !error ? <Loading /> : <ReceiptList receipts={receipts ?? []} />}
+      <Textarea id="rc-note" label="差し戻す場合の理由（差し戻すときは必須）" rows={3} maxLength={1000} value={note} onChange={setNote} />
+      <div className="expense-actions">
+        <Button fullWidth={false} disabled={busy || pending === 0} onClick={() => void decide("verified")}>確認した</Button>
+        <Button variant="danger" fullWidth={false} disabled={busy || pending === 0} onClick={() => void decide("rejected")}>差し戻す</Button>
+      </div>
+    </div>
   );
 }

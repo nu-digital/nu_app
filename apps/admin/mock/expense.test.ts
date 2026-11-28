@@ -17,13 +17,25 @@ test("申請→承認→購入報告→領収書→確認→精算の流れ。�
   assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "member", { to: "approved" }).status, 403, "本人は承認できない");
   assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "admin", { to: "approved" }).status, 200);
   assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "member", { to: "purchased", actualYen: 2400, purchasedOn: "2026-11-20" }).status, 200);
-  assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "member", { to: "receipt_submitted" }).status, 409, "領収書なしでは進めない");
+  assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "member", { to: "receipt_submitted" }).status, 409, "transitionでは領収書の状態へ進めない");
   assert.equal(api(r, "POST", `/expense/requests/${id}/receipts`, "member").status, 201);
-  const d = api(r, "GET", `/expense/requests/${id}`, "member").json as { request: { status: string }; receipts: { id: string }[] };
-  assert.equal(d.request.status, "receipt_submitted");
-  assert.equal(api(r, "POST", "/expense/receipts/decision", "admin", { receiptId: d.receipts[0].id, decision: "verified" }).status, 200);
-  assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "admin", { to: "receipt_verified" }).status, 200);
+  const list = api(r, "GET", `/expense/requests/${id}/receipts`, "member").json as { items: { id: string; status: string }[] };
+  assert.equal(list.items.length, 1);
+  assert.equal((api(r, "GET", `/expense/requests/${id}`, "member").json as { request: { status: string } }).request.status, "receipt_submitted");
+  assert.equal(api(r, "POST", `/expense/requests/${id}/receipts/decision`, "member", { decision: "verified" }).status, 403);
+  assert.equal(api(r, "POST", `/expense/requests/${id}/receipts/decision`, "admin", { decision: "rejected" }).status, 422, "差し戻しは理由必須");
+  assert.equal(api(r, "POST", `/expense/requests/${id}/receipts/decision`, "admin", { decision: "verified" }).status, 200);
+  assert.equal((api(r, "GET", `/expense/requests/${id}`, "member").json as { request: { status: string } }).request.status, "receipt_verified", "確認でAPIが状態を進める");
   assert.equal(api(r, "POST", `/expense/requests/${id}/transition`, "admin", { to: "settled" }).status, 200);
+});
+
+test("商品情報の読み取り: 読めた項目だけ。外貨はpriceYenがnull。失敗は手入力を促す", () => {
+  const r = createMock();
+  const ok = api(r, "POST", "/expense/product-info", "member", { url: "https://example-shop.test/a" }).json as { product: { priceYen: number | null } };
+  assert.equal(ok.product.priceYen, 1280);
+  assert.equal((api(r, "POST", "/expense/product-info", "member", { url: "https://example-shop.test/usd" }).json as { product: { priceYen: number | null } }).product.priceYen, null);
+  assert.equal(api(r, "POST", "/expense/product-info", "member", { url: "ftp://x" }).status, 422);
+  assert.equal(api(r, "POST", "/expense/product-info", "member", { url: "https://example-shop.test/unreadable" }).status, 502);
 });
 
 test("管理者でも、自分の申請は承認・精算できない", () => {

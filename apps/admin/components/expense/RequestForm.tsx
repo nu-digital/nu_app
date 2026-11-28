@@ -12,7 +12,7 @@ import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { describe } from "@/lib/api";
 import {
-  KINDS, PURPOSES, PROJECT_KINDS, createProject, createRequest, getMeta, hintTexts, matchHints, needsProject, previewTotal, productImageUrl, readProduct, transition, updateRequest, yen,
+  KINDS, PURPOSES, PROJECT_KINDS, createProject, createRequest, getMeta, hintTexts, matchHints, productErrorText, needsProject, previewTotal, productImageUrl, readProduct, transition, updateRequest, yen,
   type ExpenseRequest, type Kind, type Meta, type Project, type PurposeKind, type RequestInput,
 } from "@/lib/expense";
 
@@ -34,7 +34,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   const [savedId, setSavedId] = useState(existing?.id ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [read, setRead] = useState<{ state: "idle" | "busy" | "done" | "failed"; filled: string[]; hints: string[]; image: string }>({ state: "idle", filled: [], hints: [], image: "" });
+  const [read, setRead] = useState<{ state: "idle" | "busy" | "done" | "failed"; filled: string[]; hints: string[]; image: string; error: string }>({ state: "idle", filled: [], hints: [], image: "", error: "" });
   const [np, setNp] = useState<{ name: string; kind: Project["kind"] } | null>(null);
 
   useEffect(() => {
@@ -110,21 +110,23 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   }
   async function onRead() {
     if (!f.url.trim() || read.state === "busy") return;
-    setRead({ state: "busy", filled: [], hints: [], image: "" });
+    setRead({ state: "busy", filled: [], hints: [], image: "", error: "" });
     try {
-      const info = await readProduct(f.url.trim());
+      const { product: p, hints } = await readProduct(f.url.trim());
       const filled: string[] = [];
       setF((c) => {
         const n = { ...c };
-        if (info.title) { n.title = info.title; filled.push("件名"); }
-        if (info.vendor) { n.vendor = info.vendor; filled.push("購入先"); }
-        if (typeof info.unitPriceYen === "number" && info.unitPriceYen > 0) { n.unit = String(info.unitPriceYen); filled.push("単価"); }
+        if (p?.title) { n.title = p.title; filled.push("件名"); }
+        const vendor = p?.siteName || p?.brand;
+        if (vendor) { n.vendor = vendor; filled.push("購入先"); }
+        // 外貨・価格なしは priceYen が null。推測せず反映しない
+        if (typeof p?.priceYen === "number" && p.priceYen > 0) { n.unit = String(p.priceYen); filled.push("単価"); }
         return n;
       });
-      if (info.imageUrl) filled.push("画像");
-      setRead({ state: filled.length > 0 ? "done" : "failed", filled, hints: hintTexts(info.hints), image: info.imageUrl ?? "" });
-    } catch {
-      setRead({ state: "failed", filled: [], hints: [], image: "" });
+      if (p?.imageUrl) filled.push("画像");
+      setRead({ state: filled.length > 0 ? "done" : "failed", filled, hints: hintTexts(hints), image: p?.imageUrl ?? "", error: filled.length > 0 ? "" : productErrorText(null) });
+    } catch (e) {
+      setRead({ state: "failed", filled: [], hints: [], image: "", error: productErrorText(e) });
     }
   }
   async function onNewProject() {
@@ -141,7 +143,6 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
     }
   }
 
-  const readFailText = "読み取れませんでした。お手数ですが、件名・購入先・単価を手で入力してください。";
   return (
     <form className="expense-form" onSubmit={(e) => { e.preventDefault(); void onSubmit(); }} noValidate>
       {error && <Notice kind="error">{error}</Notice>}
@@ -186,7 +187,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
             <p className="hint">URLから件名・購入先・単価を読み取れます。読み取れなかった項目は手で入力してください。</p>
             <div aria-live="polite">
               {read.state === "done" && <p className="hint" data-testid="read-done">読み取れた項目: {read.filled.join("・")}。内容を確認してください。読み取れなかった項目は空のままです。</p>}
-              {read.state === "failed" && <p className="hint" data-testid="read-failed">{readFailText}</p>}
+              {read.state === "failed" && <p className="hint" data-testid="read-failed">{read.error}</p>}
               {read.hints.length > 0 && (
                 <ul className="expense-hints" aria-label="規則の注意">{read.hints.map((h, i) => <li key={i}><strong>確認してください</strong> {h}</li>)}</ul>
               )}

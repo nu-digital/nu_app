@@ -21,8 +21,10 @@ export const putBudget = async (id: string, b: { budgetYen: number; allocations:
 export const createRule = async (b: { name: string; description: string; kind: string; keywords: string[] }) => ok<Rule>(await call("POST", "/expense/rules", b), 201);
 export const updateRule = async (id: string, b: { name: string; description: string; keywords: string[]; active: boolean }) => ok<Rule>(await call("PATCH", `/expense/rules/${id}`, b), 200);
 export const readProduct = async (url: string) => ok<ProductInfo>(await call("POST", "/expense/product-info", { url }), 200);
-export const decideReceipt = async (receiptId: string, decision: "verified" | "returned", note?: string) =>
-  ok<unknown>(await call("POST", "/expense/receipts/decision", { receiptId, decision, note }), 200);
+export const listReceipts = async (requestId: string) => ok<{ items: Receipt[] }>(await call("GET", `/expense/requests/${requestId}/receipts`), 200);
+/** 確認待ちの領収書をまとめて確認（verified）／不備で差し戻し（rejected。note必須）。状態の遷移はAPIが行う。 */
+export const decideReceipts = async (requestId: string, decision: "verified" | "rejected", note?: string) =>
+  ok<ExpenseRequest>(await call("POST", `/expense/requests/${requestId}/receipts/decision`, { decision, note: note ?? "" }), 200);
 
 /** 商品画像の表示URL（外部サイトへ直接接続せず、APIの中継を使う）。 */
 export const productImageUrl = (url: string) => `/api/v1/expense/product-image?url=${encodeURIComponent(url)}`;

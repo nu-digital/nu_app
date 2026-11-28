@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { daysSince, groupQueue, hintTexts, matchHints, previewTotal, receiptProblem, statusView, yen, type ExpenseRequest, type Rule } from "./expense-view.ts";
+import { daysSince, groupQueue, hintTexts, historyLabel, matchHints, previewTotal, productErrorText, receiptErrorText, receiptProblem, statusView, yen, type ExpenseRequest, type Rule } from "./expense-view.ts";
 
 test("合計の目安は 数量×単価＋送料−割引", () => {
   assert.equal(previewTotal(3, 1200, 500, 100), 4000);
@@ -52,8 +52,25 @@ test("規則の注意喚起は、キーワードに当たったものだけ（�
 });
 
 test("商品情報の注意喚起は文字列にそろえる", () => {
-  assert.deepEqual(hintTexts([{ name: "通信費", message: "認められません" }, "個人用品の可能性", {}]), ["通信費：認められません", "個人用品の可能性"]);
-  assert.deepEqual(hintTexts(undefined), []);
+  assert.deepEqual(hintTexts([{ ruleId: "r", name: "通信費", description: "認められません" }]), ["通信費：認められません"]);
+  assert.deepEqual(hintTexts(null), []);
+});
+
+test("履歴の操作名は、APIのactionの値から付ける", () => {
+  assert.equal(historyLabel({ action: "transition", toStatus: "approved" }), "承認");
+  assert.equal(historyLabel({ action: "transition", toStatus: "returned" }), "差し戻し");
+  assert.equal(historyLabel({ action: "receipt_rejected", toStatus: "purchased" }), "領収書を差し戻し");
+  assert.equal(historyLabel({ action: "receipt_replaced", toStatus: "receipt_submitted" }), "領収書を差し替え");
+  assert.equal(historyLabel({ action: "legacy_import", toStatus: "settled" }), "既存の台帳から取り込み");
+});
+
+test("領収書・商品情報のエラーは、利用者向けの文言にする", () => {
+  assert.match(receiptErrorText({ status: 503, code: "GOOGLE_NOT_CONFIGURED" }) ?? "", /保存先がまだ設定されていません/);
+  assert.match(receiptErrorText({ status: 502, code: "DRIVE_FAILED" }) ?? "", /保存されていません/);
+  assert.match(receiptErrorText({ status: 409, code: "DUPLICATE" }) ?? "", /すでに提出/);
+  assert.equal(receiptErrorText({ status: 422, code: "VALIDATION" }), null);
+  assert.match(productErrorText({ status: 502 }), /手で入力/);
+  assert.match(productErrorText({ status: 429 }), /少し待つ/);
 });
 
 test("領収書のファイルは形式と10MiBで検査する", () => {

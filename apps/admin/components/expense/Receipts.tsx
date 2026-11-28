@@ -6,7 +6,7 @@ import Notice from "@/components/Notice";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { describe } from "@/lib/api";
-import { RECEIPT_STATUS, isUnavailable, receiptFileUrl, receiptProblem, uploadReceipt, type Receipt } from "@/lib/expense";
+import { RECEIPT_STATUS, receiptErrorText, receiptFileUrl, receiptProblem, uploadReceipt, type Receipt } from "@/lib/expense";
 
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 const when = (s: string) => (s ? s.slice(0, 16).replace("T", " ") : "");
@@ -14,23 +14,22 @@ const when = (s: string) => (s ? s.slice(0, 16).replace("T", " ") : "");
 /** 領収書の一覧。原本は新しいタブで開く（APIが認可して中継する）。 */
 export function ReceiptList({ receipts, onReplace, children }: { receipts: Receipt[]; onReplace?: (r: Receipt) => void; children?: (r: Receipt) => React.ReactNode }) {
   if (receipts.length === 0) return <p className="hint">まだ領収書は提出されていません。</p>;
-  const replaced = new Set(receipts.map((r) => r.replaces).filter(Boolean));
   return (
     <ul className="items receipt-list" aria-label="提出された領収書">
       {receipts.map((r) => {
         const st = RECEIPT_STATUS[r.status] ?? RECEIPT_STATUS.submitted;
-        const old = replaced.has(r.id);
+        const old = r.status === "superseded";
         return (
           <li key={r.id} className="item receipt-item" data-receipt={r.id}>
             <div className="grow">
-              <strong className="receipt-name">{r.filename}</strong>{" "}
+              <strong className="receipt-name">{r.originalName}</strong>{" "}
               {old ? <Badge tone="neutral" icon="－">差し替え前</Badge> : <Badge tone={st.tone}>{st.label}</Badge>}
-              <div className="user-id">{size(r.byteSize)} ・ {when(r.uploadedAt)}{r.replaces ? " ・ 差し替え" : ""}</div>
+              <div className="user-id">{size(r.sizeBytes)} ・ {when(r.uploadedAt)}</div>
               {r.note && !old && <p className="receipt-note"><strong>指摘:</strong> {r.note}</p>}
             </div>
             <div className="receipt-side">
               <Button variant="default" fullWidth={false} href={receiptFileUrl(r.id)} target="_blank" rel="noopener noreferrer">原本を開く</Button>
-              {onReplace && !old && r.status !== "verified" && <Button variant="default" fullWidth={false} onClick={() => onReplace(r)}>差し替える</Button>}
+              {onReplace && !old && <Button variant="default" fullWidth={false} onClick={() => onReplace(r)}>差し替える</Button>}
               {children?.(r)}
             </div>
           </li>
@@ -66,12 +65,7 @@ export function ReceiptUploader({ requestId, replacing, onClearReplacing, onUplo
       }
       onClearReplacing();
     } catch (e) {
-      const st = (e as { status?: number }).status;
-      setError(
-        st === 502 ? "保存されていません。もう一度お試しください。"
-          : isUnavailable(e) ? "領収書の提出機能は、まだ使えません。準備ができるまでお待ちください。"
-          : describe(e),
-      );
+      setError(receiptErrorText(e) ?? describe(e));
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
@@ -81,7 +75,7 @@ export function ReceiptUploader({ requestId, replacing, onClearReplacing, onUplo
 
   return (
     <div className="receipt-up">
-      {replacing && <p className="notice-inline">「{replacing.filename}」の差し替えです。新しいファイルを選んでください。<button type="button" className="link-btn" onClick={onClearReplacing}>やめる</button></p>}
+      {replacing && <p className="notice-inline">「{replacing.originalName}」の差し替えです。新しいファイルを選んでください。<button type="button" className="link-btn" onClick={onClearReplacing}>やめる</button></p>}
       {error && <Notice kind="error">{error}</Notice>}
       <div
         className={`receipt-drop${over ? " over" : ""}${busy ? " busy" : ""}`}

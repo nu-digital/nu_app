@@ -13,20 +13,28 @@ import Dialog from "@/components/ui/Dialog";
 import { Loading } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { describe, type Me } from "@/lib/api";
-import { canCancelByRequester, getMeta, getRequest, isEditable, kindLabel, projectKindLabel, purposeLabel, transition, yen, type Meta, type Receipt, type RequestDetail } from "@/lib/expense";
+import { canCancelByRequester, getMeta, getRequest, historyLabel, isEditable, listReceipts, kindLabel, projectKindLabel, purposeLabel, transition, yen, type Meta, type Receipt, type RequestDetail } from "@/lib/expense";
 
 export default function RequestPage() {
   return <AppShell>{(me) => <Detail me={me} />}</AppShell>;
 }
 
-const ACTION_LABEL: Record<string, string> = {
-  create: "下書きを作成", update: "内容を修正", submitted: "申請", approved: "承認", returned: "差し戻し", rejected: "却下", purchased: "購入を報告",
-  receipt_submitted: "領収書を提出", receipt_verified: "領収書を確認", settled: "精算", cancelled: "取り消し",
-};
 const when = (s: string) => s.slice(0, 16).replace("T", " ");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /** 外部URLは http/https だけをリンクにする（それ以外は文字だけ） */
 const safeHref = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
+
+type Loaded = { detail: RequestDetail; receipts: Receipt[] | null; rcError: string };
+/** 申請の詳細と、（購入報告のあとなら）領収書の一覧を取得する */
+async function fetchAll(id: string): Promise<Loaded> {
+  const detail = await getRequest(id);
+  if (!["purchased", "receipt_submitted", "receipt_verified", "settled"].includes(detail.request.status)) return { detail, receipts: null, rcError: "" };
+  try {
+    return { detail, receipts: (await listReceipts(id)).items, rcError: "" };
+  } catch (e) {
+    return { detail, receipts: null, rcError: describe(e) };
+  }
+}
 
 function Detail({ me }: { me: Me }) {
   const { id } = useParams<{ id: string }>();
@@ -40,15 +48,22 @@ function Detail({ me }: { me: Me }) {
   const [cancel, setCancel] = useState(false);
   const [replacing, setReplacing] = useState<Receipt | null>(null);
 
-  const reload = useCallback(async () => setD(await getRequest(id)), [id]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [rcError, setRcError] = useState("");
+  const apply = useCallback((x: Loaded) => {
+    setD(x.detail);
+    if (x.receipts) setReceipts(x.receipts);
+    setRcError(x.rcError);
+  }, []);
+  const reload = useCallback(async () => apply(await fetchAll(id)), [id, apply]);
   useEffect(() => {
     let alive = true;
-    getRequest(id).then((v) => alive && setD(v)).catch((e) => alive && setError((e as { status?: number }).status === 404 ? "この申請は見つかりません。" : describe(e)));
+    fetchAll(id).then((x) => alive && apply(x)).catch((e) => alive && setError((e as { status?: number }).status === 404 ? "この申請は見つかりません。" : describe(e)));
     getMeta().then((m) => alive && setMeta(m)).catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, apply]);
 
   async function act(f: () => Promise<string>) {
     if (busy) return;
@@ -74,7 +89,6 @@ function Detail({ me }: { me: Me }) {
   const project = meta?.projects.find((p) => p.id === r.projectId);
   const category = meta?.categories.find((c) => c.id === r.categoryId);
   const returnNote = r.status === "returned" ? [...d.history].reverse().find((h) => h.toStatus === "returned" && h.note)?.note : "";
-  const receipts = d.receipts ?? [];
   const showReceipts = ["purchased", "receipt_submitted", "receipt_verified", "settled"].includes(r.status);
   const link = safeHref(r.url);
   const purchaseOver = buy && Number(buy.actual) > r.plannedTotalYen;
@@ -109,8 +123,9 @@ function Detail({ me }: { me: Me }) {
       {showReceipts && (
         <section className="panel" aria-labelledby="rc-title">
           <h2 id="rc-title">領収書</h2>
+          {rcError && <Notice kind="error">{rcError}</Notice>}
           <ReceiptList receipts={receipts} onReplace={mine && r.status !== "settled" ? setReplacing : undefined} />
-          {mine && ["purchased", "receipt_submitted"].includes(r.status) && (
+          {mine && ["purchased", "receipt_submitted", "receipt_verified"].includes(r.status) && (
             <ReceiptUploader requestId={r.id} replacing={replacing} onClearReplacing={() => setReplacing(null)} onUploaded={() => { void reload().catch(() => undefined); }} />
           )}
         </section>
@@ -135,7 +150,7 @@ function Detail({ me }: { me: Me }) {
         <ol className="history" data-testid="history">
           {[...d.history].reverse().map((h, i) => (
             <li key={i}>
-              <span className="history-when">{when(h.at)}</span> <strong>{ACTION_LABEL[h.toStatus] ?? ACTION_LABEL[h.action] ?? "更新"}</strong>
+              <span className="history-when">{when(h.at)}</span> <strong>{historyLabel(h)}</strong>
               <span className="user-id"> {h.actorName}さん</span>
               {h.note && <p className="history-note">{h.note}</p>}
             </li>

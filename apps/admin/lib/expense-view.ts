@@ -12,9 +12,9 @@ export type ExpenseRequest = {
 };
 export type HistoryEntry = { at: string; actorName: string; action: string; fromStatus: string; toStatus: string; diff: unknown; note: string };
 
-/** 領収書（P5）。APIの契約が確定するまでの想定の形（PR本文・引き継ぎに記載）。 */
-export type Receipt = { id: string; filename: string; mimeType: string; byteSize: number; status: "submitted" | "verified" | "returned"; note: string; uploadedAt: string; replaces?: string | null };
-export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[]; receipts?: Receipt[] };
+/** 領収書（API: GET /expense/requests/{id}/receipts）。差し替え前は superseded で残る。 */
+export type Receipt = { id: string; seq: number; originalName: string; mime: string; sizeBytes: number; status: "submitted" | "verified" | "rejected" | "superseded"; uploadedAt: string; decidedAt: string | null; note: string };
+export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[] };
 
 export type Rule = { id: string; name: string; description: string; kind: "confirm" | "ai_hint" | "info"; keywords: string[]; active?: boolean };
 export type Project = { id: string; name: string; kind: "work" | "event" | "other"; status: "planning" | "active" | "done" };
@@ -30,7 +30,11 @@ export type Summary = {
   unsettledYen: number; unallocatedYen: number; receiptMissing: number; receiptPending: number; settlePending: number; consumptionRate: number;
   byCategory: Breakdown[]; byProject: Breakdown[];
 };
-export type ProductInfo = { title?: string; vendor?: string; unitPriceYen?: number; imageUrl?: string; hints?: ({ name?: string; message?: string } | string)[] };
+export type ProductHint = { ruleId: string; name: string; description: string };
+export type ProductInfo = {
+  product: { title?: string; siteName?: string; brand?: string; imageUrl?: string; description?: string; priceYen?: number | null; priceRaw?: string; currency?: string; sku?: string; sources?: string[] };
+  hints: ProductHint[] | null; finalUrl: string;
+};
 
 // ---- 表示用の定義・純粋関数 ----
 
@@ -105,15 +109,23 @@ export function matchHints(rules: Rule[], text: string): Rule[] {
 }
 
 /** 商品情報の注意喚起（hints）を表示用の文字列にそろえる */
-export function hintTexts(h: ProductInfo["hints"]): string[] {
-  return (h ?? []).map((x) => (typeof x === "string" ? x : [x.name, x.message].filter(Boolean).join("："))).filter(Boolean);
+export function hintTexts(h: ProductInfo["hints"] | undefined): string[] {
+  return (h ?? []).map((x) => [x.name, x.description].filter(Boolean).join("：")).filter(Boolean);
 }
 
-/** まだAPIが提供していない（404/405/501）か */
-export const isUnavailable = (e: unknown) => [404, 405, 501].includes((e as { status?: number })?.status ?? 0);
+/** 履歴の操作名（API の history.action の値）。transition は遷移先の状態から決める。 */
+export function historyLabel(h: { action: string; toStatus: string }): string {
+  const A: Record<string, string> = {
+    create: "下書きを作成", update: "内容を修正", legacy_import: "既存の台帳から取り込み", receipt_submitted: "領収書を提出", receipt_replaced: "領収書を差し替え",
+    receipt_verified: "領収書を確認", receipt_rejected: "領収書を差し戻し",
+  };
+  if (h.action !== "transition") return A[h.action] ?? "更新";
+  const T: Record<string, string> = { submitted: "申請", approved: "承認", returned: "差し戻し", rejected: "却下", purchased: "購入を報告", settled: "精算", cancelled: "取り消し" };
+  return T[h.toStatus] ?? "状態を更新";
+}
 
 export const RECEIPT_STATUS: Record<Receipt["status"], { label: string; tone: Tone }> = {
-  submitted: { label: "確認待ち", tone: "info" }, verified: { label: "確認済み", tone: "success" }, returned: { label: "差し戻し", tone: "warning" },
+  submitted: { label: "確認待ち", tone: "info" }, verified: { label: "確認済み", tone: "success" }, rejected: { label: "差し戻し", tone: "warning" }, superseded: { label: "差し替え前", tone: "neutral" },
 };
 export const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
 export const RECEIPT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
@@ -122,3 +134,21 @@ export const receiptProblem = (f: { name: string; size: number; type: string }):
   const okType = RECEIPT_TYPES.includes(f.type) || /\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name);
   return okType ? null : "PDF・JPEG・PNG・WebP・HEICのファイルを選んでください。";
 };
+
+type Err = { status?: number; code?: string; message?: string };
+/** 領収書の提出の失敗を、利用者向けの文言にする。当てはまらなければ null（呼び出し側がAPIの文言を使う）。 */
+export function receiptErrorText(e: unknown): string | null {
+  const x = (e ?? {}) as Err;
+  if (x.status === 503 && x.code === "GOOGLE_NOT_CONFIGURED") return "領収書の保存先がまだ設定されていません。管理者に連絡してください。";
+  if (x.status === 502) return "保存されていません。もう一度お試しください。";
+  if (x.code === "DUPLICATE") return "同じ内容の領収書が、すでに提出されています。";
+  if (x.code === "INVALID_STATE") return "購入報告の後に領収書を提出できます。";
+  return null;
+}
+/** 商品情報の読み取りの失敗の文言（いずれも手入力を促す） */
+export function productErrorText(e: unknown): string {
+  const x = (e ?? {}) as Err;
+  if (x.status === 429) return "読み取りが多すぎます。少し待つか、手で入力してください。";
+  if (x.status === 422) return "このURLは読み取れません。件名・購入先・単価を手で入力してください。";
+  return "読み取れませんでした。お手数ですが、件名・購入先・単価を手で入力してください。";
+}
