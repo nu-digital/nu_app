@@ -384,3 +384,6 @@ sudo bash -c 'set -a; . /srv/nu_app/.env; set +a
 - 書かせたくないとき: 通常モードにする前に`insert into agent.settings (key, value) values ('intro.posted', '{"done": true}') on conflict (key) do update set value = excluded.value`。もう一度書かせたいとき: `delete from agent.settings where key = 'intro.posted'`（通常モードのまま次の1分で書く）。
 - 挨拶の内容に問題があるときは、`/nul stop`で止めて、timesの該当メッセージをDiscordで削除する（ぬるは自分の発言を削除できないので、人が消す）。
 
+## 17. 会計機能（予算・支出・領収書・台帳）の運用
+
+手順・障害対応・引き継ぎは [ACCOUNTING](ACCOUNTING.md)。VPSの`.env`に置く値（Google連携。値はGit・ログ・チャットに出さない）: `GOOGLE_OAUTH_CLIENT_ID`・`GOOGLE_OAUTH_CLIENT_SECRET`・`GOOGLE_OAUTH_REFRESH_TOKEN`・`DRIVE_RECEIPTS_ROOT_FOLDER_ID`・`SHEETS_LEDGER_ID`・`SHEETS_LEDGER_TAB`・`SHEETS_SYNC_MODE`（既定off）。ぬるのDM由来データの削除（起動時の`PurgeDMData`・件数は`agent.settings`の`dm_purge.last`）とBotの権限の判断は [design/phase3-nul-safety.md](design/phase3-nul-safety.md)。
