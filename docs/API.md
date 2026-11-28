@@ -252,3 +252,27 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - 書き込みはCSRF対策、Origin検証、入力検証、長さ制限、適切なレート制限。
 - メディア/認証token/機微プロフィールのレスポンスに`Cache-Control: no-store`を適用。
 - APIスキーマの実装にはOpenAPIを推奨。エージェントはAPI契約の変更とテストを同じPRで行う。
+
+## 6. 会計（支出申請・予算。第3フェーズ）
+
+設計は [design/phase3-accounting.md](design/phase3-accounting.md)、金額・状態遷移・集計の規則は `services/api/internal/expense`。金額はすべて整数円。
+
+| Method | Path | 権限 | 動作 |
+|---|---|---|---|
+| GET | `/expense/meta` | Member | 年度・カテゴリ・規則・作品/イベントの一覧（申請フォーム用） |
+| POST | `/expense/years` | Admin | 年度の作成（期間・使用可能額） |
+| PUT | `/expense/years/{id}/budget` | Admin | 年度の使用可能額とカテゴリ別予算枠の設定 |
+| POST | `/expense/projects` | Member | 作品・イベントの登録（支出の紐付け先） |
+| PATCH | `/expense/projects/{id}` | Admin | 作品・イベントの編集・状態変更 |
+| POST | `/expense/rules` | Admin | 会計規則の追加 |
+| PATCH | `/expense/rules/{id}` | Admin | 会計規則の編集・無効化 |
+| GET | `/expense/requests` | Member（自分の申請）／Admin（`scope=all`で全件） | 支出申請の一覧 |
+| POST | `/expense/requests` | Member | 支出申請（下書き）の作成 |
+| GET | `/expense/requests/{id}` | 申請者本人／Admin | 申請の詳細と履歴 |
+| PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
+| POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
+| GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+
+- `POST /expense/requests` `{fiscalYearId?, kind, purposeKind, categoryId?, projectId?, title, vendor, url, quantity, unitPriceYen, shippingYen, discountYen, reason, receiptConfirmed}` → 201 申請（状態`draft`）。合計（`plannedTotalYen`）は**サーバーが数量×単価＋送料−割引で計算**し、リクエストの合計値は受け取らない。`quantity`は必須（1〜10000）。`fiscalYearId`を省略すると今日を含む年度。422: 金額・URL・項目の不正。
+- `POST /expense/requests/{id}/transition` `{to, note?, actualYen?, purchasedOn?}`: `to`は`submitted`（申請・再申請）・`approved`・`returned`・`rejected`（`note`必須）・`purchased`（購入報告。`actualYen`と`purchasedOn`必須。実額が予定額＋max(10%,3,000円)を超えると`submitted`へ戻り`reapprovalNeeded`）・`cancelled`・`settled`。**自分の申請は、管理者でも承認・確認・精算できない**（403）。申請時は、件名・理由・カテゴリ・領収書が発行されることの確認が必須（作品制作・イベントは作品/イベントの紐付けも必須）で、満たさないと422。`receipt_submitted`・`receipt_verified`への遷移は領収書のアップロード（P5）が必要で、現在は409 `RECEIPT_REQUIRED`。409 `INVALID_TRANSITION`・`VERSION`。
+- `GET /expense/summary?fiscalYearId=` → 使用可能額・購入済額・購入予定額・未承認申請額・残額・予定反映後残額・未精算額・未配分予算・領収書未提出/確認待ち/精算待ちの件数・カテゴリ別・作品/イベント別（二重計上なし。定義は設計書§5）。

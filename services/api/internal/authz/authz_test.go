@@ -118,6 +118,21 @@ var wantNoRelation = map[string][]string{
 	// 他人が上げた画像
 	"media.get":           editorUp,
 	"media.get_by_public": editorUp,
+
+	// 会計（申請者以外の一般の資源に対する期待）
+	"expense.meta":                memberUp,
+	"expense.years.create":        adminUp,
+	"expense.years.budget":        adminUp,
+	"expense.projects.create":     memberUp,
+	"expense.projects.update":     adminUp,
+	"expense.rules.create":        adminUp,
+	"expense.rules.update":        adminUp,
+	"expense.requests.list":       memberUp,
+	"expense.requests.create":     memberUp,
+	"expense.requests.get":        adminUp,
+	"expense.requests.update":     nil,
+	"expense.requests.transition": memberUp,
+	"expense.summary":             adminUp,
 }
 
 var (
@@ -188,6 +203,15 @@ func TestRelations(t *testing.T) {
 		{"media.get_by_public", "member", Resource{IsMediaContentMember: true}, true},
 		{"media.get_by_public", "member", Resource{}, false},
 		{"media.get", "disabled", Resource{IsMediaContentMember: true}, false},
+		// 会計: 自分の申請は本人と管理者だけが見られ、編集できるのは申請者本人だけ（管理者でも他人の申請は編集できない）
+		{"expense.requests.get", "member", Resource{IsRequester: true}, true},
+		{"expense.requests.get", "member", Resource{}, false},
+		{"expense.requests.get", "admin", Resource{}, true},
+		{"expense.requests.get", "disabled", Resource{IsRequester: true}, false},
+		{"expense.requests.update", "member", Resource{IsRequester: true}, true},
+		{"expense.requests.update", "admin", Resource{}, false},
+		{"expense.requests.update", "owner", Resource{}, false},
+		{"expense.requests.update", "disabled", Resource{IsRequester: true}, false},
 		// 権限昇格の防止: Adminは管理者権限を持つ対象に対して停止・URL発行ができない
 		{"admin.users.status", "admin", Resource{TargetIsAdmin: true}, false},
 		{"admin.users.status", "admin", Resource{TargetIsOwner: true, TargetIsAdmin: true}, false},

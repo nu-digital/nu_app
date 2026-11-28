@@ -104,3 +104,23 @@
 ## 拒否の理由（ログ・テスト用の種別）
 
 `unknown_action`（未定義）、`unauthenticated`（未認証）、`inactive_account`（停止・招待中）、`forbidden`（権限・関係の不足）、`privileged_target`（管理者権限を持つ対象への操作）。利用者向けの文言ではない。
+
+## 会計（第3フェーズ）
+
+| アクションID | Method | Path | 権限 |
+|---|---|---|---|
+| `expense.meta` | GET | `/expense/meta` | Member |
+| `expense.years.create` | POST | `/expense/years` | Admin |
+| `expense.years.budget` | PUT | `/expense/years/{id}/budget` | Admin |
+| `expense.projects.create` | POST | `/expense/projects` | Member |
+| `expense.projects.update` | PATCH | `/expense/projects/{id}` | Admin |
+| `expense.rules.create` | POST | `/expense/rules` | Admin |
+| `expense.rules.update` | PATCH | `/expense/rules/{id}` | Admin |
+| `expense.requests.list` | GET | `/expense/requests` | Member（自分の申請）／Admin（`scope=all`で全件） |
+| `expense.requests.create` | POST | `/expense/requests` | Member |
+| `expense.requests.get` | GET | `/expense/requests/{id}` | 申請者本人／Admin |
+| `expense.requests.update` | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） |
+| `expense.requests.transition` | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） |
+| `expense.summary` | GET | `/expense/summary` | Admin |
+
+職務分掌: 自分の申請の承認・領収書確認・精算は、Admin/Ownerでもできない（`expense.CanTransition`）。会計管理者はAdmin/Ownerが兼ねる（[DECISIONS ACC-1](DECISIONS.md)）。
