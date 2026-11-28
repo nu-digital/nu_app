@@ -1,6 +1,6 @@
 # nu_app DB設計（論理モデル）
 
-状態: **実装済み**（2026-11-28に実装に合わせて更新）。**DDLの正本は `db/migrations/`**（goose・前進のみ・00001〜00025（00023〜00024はぬる、00025は会計））。この文書は、各テーブルの役割と不変条件を説明する論理モデルで、細かな型・索引・CHECKはmigrationを見る。ぬるの`agent`スキーマは§8。
+状態: **実装済み**（2026-11-28に実装に合わせて更新）。**DDLの正本は `db/migrations/`**（goose・前進のみ・00001〜00027（00023〜00024はぬる、00025〜00027は会計））。この文書は、各テーブルの役割と不変条件を説明する論理モデルで、細かな型・索引・CHECKはmigrationを見る。ぬるの`agent`スキーマは§8。
 
 ## 1. 認証・権限
 
@@ -39,6 +39,7 @@
 | `projects` | 作品・イベント（kind=work/event/other、状態、公開コンテンツへの任意の参照`content_id`）。制作中・未公開・開催予定を含む軽量な枠（00025） | 支出の紐付け先 |
 | `expense_requests` | 支出申請（status 10種・目的区分・金額一式・予定額`planned_total_yen`（CHECKで数量×単価＋送料−割引と一致）・実額・領収書発行の確認・再承認フラグ・`version`）（00025） | **削除不可（トリガー）**。申請以降は件名・理由・カテゴリ・領収書発行の確認が必須（CHECK） |
 | `expense_history` | 申請の変更・状態遷移の履歴（操作者・差分・メモ）（00025） | **追記のみ（UPDATE/DELETEをトリガーで拒否）** |
+| `expense_receipts` | 領収書（申請ID・連番・DriveファイルID・Drive上の名前・元のファイル名・形式・サイズ・SHA-256・提出者・状態 submitted/verified/rejected/superseded・確認者・メモ）（00027） | **削除不可（トリガー）**。原本はDriveにありVPSには無い |
 | `expense_rules` | 大学・団体の規則（confirm/ai_hint/info。管理者が追加・無効化）（00025） | 把握済みの4規則だけを初期投入。未提供の規則は推測で入れない |
 | `inventory_item_images` | `item_id`, `media_id`, `sort_order` | 物品の画像（複数。先頭がメイン。最大8枚はAPIで検査）。`media_references`の`inventory_item`/`photo`と対で更新（00021で「1所有者1画像」の制約を`profile`だけにした） |
 | `inventory_units` | `id`, `item_id`, `asset_tag`, `serial_number`, `state`, `archived_at` | 個体管理のみ。管理番号は同一物品内で一意 |

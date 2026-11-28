@@ -133,6 +133,10 @@ var wantNoRelation = map[string][]string{
 	"expense.requests.update":     nil,
 	"expense.requests.transition": memberUp,
 	"expense.summary":             adminUp,
+	"expense.receipts.upload":     nil,
+	"expense.receipts.list":       adminUp,
+	"expense.receipts.decision":   adminUp,
+	"expense.receipts.file":       adminUp,
 }
 
 var (
@@ -212,6 +216,14 @@ func TestRelations(t *testing.T) {
 		{"expense.requests.update", "admin", Resource{}, false},
 		{"expense.requests.update", "owner", Resource{}, false},
 		{"expense.requests.update", "disabled", Resource{IsRequester: true}, false},
+		// 領収書: 提出できるのは申請者本人だけ。閲覧は申請者本人と管理者だけ（他のメンバーは不可）
+		{"expense.receipts.upload", "member", Resource{IsRequester: true}, true},
+		{"expense.receipts.upload", "admin", Resource{}, false},
+		{"expense.receipts.list", "member", Resource{IsRequester: true}, true},
+		{"expense.receipts.list", "member", Resource{}, false},
+		{"expense.receipts.file", "member", Resource{}, false},
+		{"expense.receipts.file", "admin", Resource{}, true},
+		{"expense.receipts.file", "disabled", Resource{IsRequester: true}, false},
 		// 権限昇格の防止: Adminは管理者権限を持つ対象に対して停止・URL発行ができない
 		{"admin.users.status", "admin", Resource{TargetIsAdmin: true}, false},
 		{"admin.users.status", "admin", Resource{TargetIsOwner: true, TargetIsAdmin: true}, false},

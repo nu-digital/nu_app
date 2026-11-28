@@ -21,6 +21,7 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/auth/password"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/ratelimit"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
+	"github.com/nu-digital/nu_app/services/api/internal/gdrive"
 	"github.com/nu-digital/nu_app/services/api/internal/media"
 	"github.com/nu-digital/nu_app/services/api/internal/notify"
 	"github.com/nu-digital/nu_app/services/api/internal/platform/config"
@@ -52,6 +53,8 @@ type env struct {
 	limiter  *ratelimit.Limiter
 	clock    *time.Time
 	hasher   *password.Hasher
+	// drive は領収書の保存先（偽物。nilなら未設定）。
+	drive gdrive.Store
 	// notifier は接続テスト用のDiscord送信（nilならBot未設定）。
 	notifier notify.Sender
 }
@@ -85,6 +88,7 @@ func (e *env) build() http.Handler {
 		Log:              slog.New(slog.NewTextHandler(e.logs, nil)),
 		Now:              func() time.Time { return *e.clock },
 		Notifier:         e.notifier,
+		Drive:            e.drive,
 		BeforeOwnerCount: e.hook, BeforeInventoryCheck: e.invHook, BeforeContentSave: e.cmsHook, Media: e.media, MediaLimits: e.mlimits, OnMediaDecode: e.onDecode,
 	})
 }

@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeReceiptWithHash = `-- name: ActiveReceiptWithHash :one
+SELECT count(*) FROM expense_receipts WHERE request_id = $1 AND sha256 = $2 AND status IN ('submitted', 'verified')
+`
+
+type ActiveReceiptWithHashParams struct {
+	RequestID pgtype.UUID
+	Sha256    string
+}
+
+func (q *Queries) ActiveReceiptWithHash(ctx context.Context, arg ActiveReceiptWithHashParams) (int64, error) {
+	row := q.db.QueryRow(ctx, activeReceiptWithHash, arg.RequestID, arg.Sha256)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createExpenseRequest = `-- name: CreateExpenseRequest :one
 INSERT INTO expense_requests (fiscal_year_id, kind, requester_id, category_id, purpose_kind, project_id, title, vendor, url,
   quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, reason, receipt_confirmed)
@@ -405,6 +421,33 @@ func (q *Queries) GetProject(ctx context.Context, id pgtype.UUID) (Project, erro
 	return i, err
 }
 
+const getReceipt = `-- name: GetReceipt :one
+SELECT id, request_id, seq, drive_file_id, file_name, original_name, mime, size_bytes, sha256, uploaded_by, uploaded_at, status, decided_by, decided_at, note FROM expense_receipts WHERE id = $1
+`
+
+func (q *Queries) GetReceipt(ctx context.Context, id pgtype.UUID) (ExpenseReceipt, error) {
+	row := q.db.QueryRow(ctx, getReceipt, id)
+	var i ExpenseReceipt
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.Seq,
+		&i.DriveFileID,
+		&i.FileName,
+		&i.OriginalName,
+		&i.Mime,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.UploadedBy,
+		&i.UploadedAt,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.Note,
+	)
+	return i, err
+}
+
 const insertExpenseHistory = `-- name: InsertExpenseHistory :exec
 INSERT INTO expense_history (request_id, actor_id, action, from_status, to_status, diff, note) VALUES ($1,$2,$3,$4,$5,$6,$7)
 `
@@ -430,6 +473,56 @@ func (q *Queries) InsertExpenseHistory(ctx context.Context, arg InsertExpenseHis
 		arg.Note,
 	)
 	return err
+}
+
+const insertReceipt = `-- name: InsertReceipt :one
+INSERT INTO expense_receipts (request_id, seq, drive_file_id, file_name, original_name, mime, size_bytes, sha256, uploaded_by)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, request_id, seq, drive_file_id, file_name, original_name, mime, size_bytes, sha256, uploaded_by, uploaded_at, status, decided_by, decided_at, note
+`
+
+type InsertReceiptParams struct {
+	RequestID    pgtype.UUID
+	Seq          int32
+	DriveFileID  string
+	FileName     string
+	OriginalName string
+	Mime         string
+	SizeBytes    int64
+	Sha256       string
+	UploadedBy   pgtype.UUID
+}
+
+func (q *Queries) InsertReceipt(ctx context.Context, arg InsertReceiptParams) (ExpenseReceipt, error) {
+	row := q.db.QueryRow(ctx, insertReceipt,
+		arg.RequestID,
+		arg.Seq,
+		arg.DriveFileID,
+		arg.FileName,
+		arg.OriginalName,
+		arg.Mime,
+		arg.SizeBytes,
+		arg.Sha256,
+		arg.UploadedBy,
+	)
+	var i ExpenseReceipt
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.Seq,
+		&i.DriveFileID,
+		&i.FileName,
+		&i.OriginalName,
+		&i.Mime,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.UploadedBy,
+		&i.UploadedAt,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.Note,
+	)
+	return i, err
 }
 
 const listAllocations = `-- name: ListAllocations :many
@@ -757,6 +850,57 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 	return items, nil
 }
 
+const listReceipts = `-- name: ListReceipts :many
+SELECT id, request_id, seq, drive_file_id, file_name, original_name, mime, size_bytes, sha256, uploaded_by, uploaded_at, status, decided_by, decided_at, note FROM expense_receipts WHERE request_id = $1 ORDER BY seq
+`
+
+func (q *Queries) ListReceipts(ctx context.Context, requestID pgtype.UUID) ([]ExpenseReceipt, error) {
+	rows, err := q.db.Query(ctx, listReceipts, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpenseReceipt{}
+	for rows.Next() {
+		var i ExpenseReceipt
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.Seq,
+			&i.DriveFileID,
+			&i.FileName,
+			&i.OriginalName,
+			&i.Mime,
+			&i.SizeBytes,
+			&i.Sha256,
+			&i.UploadedBy,
+			&i.UploadedAt,
+			&i.Status,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nextReceiptSeq = `-- name: NextReceiptSeq :one
+SELECT (COALESCE(max(seq), 0) + 1)::int FROM expense_receipts WHERE request_id = $1
+`
+
+func (q *Queries) NextReceiptSeq(ctx context.Context, requestID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextReceiptSeq, requestID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const setExpenseRequestStatus = `-- name: SetExpenseRequestStatus :one
 UPDATE expense_requests SET status = $2, submitted_at = COALESCE($3, submitted_at), decided_at = COALESCE($4, decided_at),
   decided_by = COALESCE($5, decided_by), purchased_on = COALESCE($6, purchased_on), actual_total_yen = COALESCE($7, actual_total_yen),
@@ -827,6 +971,97 @@ func (q *Queries) SetExpenseRequestStatus(ctx context.Context, arg SetExpenseReq
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const setReceiptStatus = `-- name: SetReceiptStatus :exec
+UPDATE expense_receipts SET status = $2, decided_by = $3, decided_at = now(), note = $4 WHERE id = $1
+`
+
+type SetReceiptStatusParams struct {
+	ID        pgtype.UUID
+	Status    string
+	DecidedBy pgtype.UUID
+	Note      string
+}
+
+func (q *Queries) SetReceiptStatus(ctx context.Context, arg SetReceiptStatusParams) error {
+	_, err := q.db.Exec(ctx, setReceiptStatus,
+		arg.ID,
+		arg.Status,
+		arg.DecidedBy,
+		arg.Note,
+	)
+	return err
+}
+
+const setRequestStatusSimple = `-- name: SetRequestStatusSimple :one
+UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
+`
+
+type SetRequestStatusSimpleParams struct {
+	ID     pgtype.UUID
+	Status string
+}
+
+func (q *Queries) SetRequestStatusSimple(ctx context.Context, arg SetRequestStatusSimpleParams) (ExpenseRequest, error) {
+	row := q.db.QueryRow(ctx, setRequestStatusSimple, arg.ID, arg.Status)
+	var i ExpenseRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Seq,
+		&i.FiscalYearID,
+		&i.Kind,
+		&i.Status,
+		&i.RequesterID,
+		&i.CategoryID,
+		&i.PurposeKind,
+		&i.ProjectID,
+		&i.Title,
+		&i.Vendor,
+		&i.Url,
+		&i.Quantity,
+		&i.UnitPriceYen,
+		&i.ShippingYen,
+		&i.DiscountYen,
+		&i.PlannedTotalYen,
+		&i.ActualTotalYen,
+		&i.Reason,
+		&i.ReceiptConfirmed,
+		&i.RulesAck,
+		&i.ReapprovalNeeded,
+		&i.SubmittedAt,
+		&i.DecidedAt,
+		&i.DecidedBy,
+		&i.PurchasedOn,
+		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const supersedeReceipt = `-- name: SupersedeReceipt :execrows
+UPDATE expense_receipts SET status = 'superseded', decided_by = $3, decided_at = now() WHERE id = $1 AND request_id = $2 AND status <> 'superseded'
+`
+
+type SupersedeReceiptParams struct {
+	ID        pgtype.UUID
+	RequestID pgtype.UUID
+	DecidedBy pgtype.UUID
+}
+
+func (q *Queries) SupersedeReceipt(ctx context.Context, arg SupersedeReceiptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, supersedeReceipt, arg.ID, arg.RequestID, arg.DecidedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateExpenseRequestDraft = `-- name: UpdateExpenseRequestDraft :one

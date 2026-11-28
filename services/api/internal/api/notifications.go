@@ -31,6 +31,8 @@ const (
 	EventExpensePurchased = "expense.purchased"
 	EventExpenseSettled   = "expense.settled"
 	EventBudgetWarning    = "expense.budget_warning"
+	EventReceiptSubmitted = "expense.receipt_submitted" // 領収書の提出・差し替え
+	EventReceiptDecided   = "expense.receipt_decided"   // 領収書の確認・差し戻し
 )
 
 // NotificationPayload は通知本文の材料。**機密を入れない**（学生証番号・大学メール・氏名・最寄り駅・token・訂正の理由）。
@@ -97,6 +99,8 @@ var eventLabels = map[string]string{
 	EventExpensePurchased:  "会計: 購入報告",
 	EventExpenseSettled:    "会計: 精算完了",
 	EventBudgetWarning:     "会計: 予算超過の警告",
+	EventReceiptSubmitted:  "会計: 領収書の提出・差し替え",
+	EventReceiptDecided:    "会計: 領収書の確認・差し戻し",
 }
 
 func toSettingView(r store.NotificationSetting) settingView {
