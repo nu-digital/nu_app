@@ -25,3 +25,6 @@ Thumbs.db
 
 # 画面確認のスクリーンショット・録画（Playwright。コミットしない）
 artifacts/
+
+# Claude Codeのsubagentが使う作業ツリー（コミットしない）
+.claude/worktrees/
