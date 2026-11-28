@@ -16,6 +16,7 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/authz"
 	"github.com/nu-digital/nu_app/services/api/internal/expense"
 	"github.com/nu-digital/nu_app/services/api/internal/httpx"
+	"github.com/nu-digital/nu_app/services/api/internal/sheetsync"
 	"github.com/nu-digital/nu_app/services/api/internal/store"
 )
 
@@ -912,6 +913,9 @@ func (s *server) transitionExpenseRequest(w http.ResponseWriter, r *http.Request
 			return err
 		}
 		if err := s.requestAudit(r.Context(), q, a.Identity.UserID, id, "expense.request_"+row.Status, map[string]any{"number": requestNumber(row.Seq), "from": cur.Status}); err != nil {
+			return err
+		}
+		if err := sheetsync.Enqueue(r.Context(), tx, id.String(), row.Version); err != nil {
 			return err
 		}
 		return s.notifyExpense(r.Context(), q, a, row, cur, actor)

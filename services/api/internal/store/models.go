@@ -565,6 +565,34 @@ type Session struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
+type SheetRow struct {
+	RequestID     pgtype.UUID
+	SpreadsheetID string
+	RowHash       string
+	SyncedVersion int32
+	SyncedAt      pgtype.Timestamptz
+}
+
+type SheetSyncJob struct {
+	RequestID     pgtype.UUID
+	Version       int32
+	Status        string
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type SheetSyncLog struct {
+	ID        int64
+	At        pgtype.Timestamptz
+	RequestID pgtype.UUID
+	Mode      string
+	Action    string
+	Detail    string
+}
+
 type User struct {
 	ID          pgtype.UUID
 	LoginID     string
