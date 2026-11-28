@@ -294,6 +294,8 @@ var table = []Action{
 	{"expense.requests.update", "PATCH", "/expense/requests/{id}", rule{relations: []relation{requester}}},
 	{"expense.requests.transition", "POST", "/expense/requests/{id}/transition", anyMember},
 	{"expense.summary", "GET", "/expense/summary", adminOnly},
+	{"expense.product.info", "POST", "/expense/product-info", anyMember},
+	{"expense.product.image", "GET", "/expense/product-image", anyMember},
 	{"expense.receipts.upload", "POST", "/expense/requests/{id}/receipts", rule{relations: []relation{requester}}},
 	{"expense.receipts.list", "GET", "/expense/requests/{id}/receipts", rule{roles: []Role{RoleAdmin}, relations: []relation{requester}}},
 	{"expense.receipts.decision", "POST", "/expense/requests/{id}/receipts/decision", adminOnly},

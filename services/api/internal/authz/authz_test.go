@@ -133,6 +133,8 @@ var wantNoRelation = map[string][]string{
 	"expense.requests.update":     nil,
 	"expense.requests.transition": memberUp,
 	"expense.summary":             adminUp,
+	"expense.product.info":        memberUp,
+	"expense.product.image":       memberUp,
 	"expense.receipts.upload":     nil,
 	"expense.receipts.list":       adminUp,
 	"expense.receipts.decision":   adminUp,

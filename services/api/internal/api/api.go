@@ -44,6 +44,8 @@ type Deps struct {
 
 	// Media は画像の保存先（MEDIA_DIR）。nilならメディアのAPIは503。
 	Media *media.Store
+	// Fetcher は商品ページ・画像の取得（SSRF対策つき）。nilなら safefetch.New()（本番）。試験では偽物に差し替える。
+	Fetcher ProductFetcher
 	// Drive は領収書の保存先（Google Drive）。nilなら領収書のAPIは503（GOOGLE_NOT_CONFIGURED）。
 	Drive gdrive.Store
 	// MediaLimits は取り込みの上限（ゼロ値なら既定）。
@@ -65,7 +67,9 @@ type server struct {
 	saves *saveLimiter
 	// driveMu は領収書のフォルダ（年度/月/種類）を作る処理を直列にする（同時に同じフォルダを2つ作らない）。
 	driveMu sync.Mutex
-	media   mediaState
+	// productLim は商品情報の取得の回数制限。
+	productLim productLimiter
+	media      mediaState
 }
 
 // authCtx は検証済みセッション。
@@ -161,6 +165,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /expense/requests/{id}", s.updateExpenseRequest)
 	mux.HandleFunc("POST /expense/requests/{id}/transition", s.transitionExpenseRequest)
 	mux.HandleFunc("GET /expense/summary", s.expenseSummary)
+	mux.HandleFunc("POST /expense/product-info", s.productInfo)
+	mux.HandleFunc("GET /expense/product-image", s.productImage)
 	mux.HandleFunc("POST /expense/requests/{id}/receipts", s.uploadReceipt)
 	mux.HandleFunc("GET /expense/requests/{id}/receipts", s.listReceipts)
 	mux.HandleFunc("POST /expense/requests/{id}/receipts/decision", s.decideReceipts)

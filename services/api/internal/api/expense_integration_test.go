@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/nu-digital/nu_app/services/api/internal/safefetch"
 )
 
 type exReq struct {
@@ -320,5 +322,72 @@ func TestExpenseNotificationsAndBudgetWarning(t *testing.T) {
 	_ = e.pool.QueryRow(ctx, `SELECT string_agg(payload_json::text, ' ') FROM notification_outbox WHERE event_type='expense.declined'`).Scan(&all)
 	if contains(all, "対象外") {
 		t.Error("却下の理由が通知に入っている")
+	}
+}
+
+type fakeFetcher struct {
+	res  safefetch.Result
+	err  error
+	urls []string
+}
+
+func (f *fakeFetcher) Fetch(_ context.Context, u string, _ ...string) (safefetch.Result, error) {
+	f.urls = append(f.urls, u)
+	return f.res, f.err
+}
+
+// 商品情報の取得: 読めた項目だけを返し、規則に当たれば注意喚起（可否は決めない）。内部URL・回数超過は拒否。
+func TestProductInfoHintsAndLimits(t *testing.T) {
+	e, alice, _, _, _, _, _ := exSetup(t)
+	ff := &fakeFetcher{res: safefetch.Result{FinalURL: "https://shop.example/p/1", ContentType: "text/html", Body: []byte(`<meta property="og:title" content="ジュース 24本入り ケース"><meta property="product:price:amount" content="1200"><meta property="product:price:currency" content="JPY">`)}}
+	e.fetcher = ff
+	e.h = e.build()
+	rec := e.as(alice, "POST", "/expense/product-info", `{"url":"https://shop.example/p/1"}`)
+	if rec.Code != 200 {
+		t.Fatalf("取得: %d %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		Product struct {
+			Title    string
+			PriceYen *int64
+		}
+		Hints []struct{ Name string }
+	}
+	decode(t, rec, &out)
+	if out.Product.Title != "ジュース 24本入り ケース" || out.Product.PriceYen == nil || *out.Product.PriceYen != 1200 {
+		t.Errorf("%+v", out.Product)
+	}
+	if len(out.Hints) != 1 || out.Hints[0].Name != "飲食に関わる経費" {
+		t.Errorf("注意喚起（飲食）: %+v", out.Hints)
+	}
+	// 内部のURL・不正なURLは、取得を試みる前に拒否（ffに届かない）
+	n := len(ff.urls)
+	for _, u := range []string{"http://169.254.169.254/latest/", "http://localhost/", "file:///etc/passwd", "http://10.0.0.1:8080/"} {
+		if rec := e.as(alice, "POST", "/expense/product-info", `{"url":"`+u+`"}`); rec.Code != 422 {
+			t.Errorf("%s: %d", u, rec.Code)
+		}
+	}
+	if len(ff.urls) != n {
+		t.Error("不正なURLが取得処理に渡った")
+	}
+	// 取得に失敗したら、手動入力を促す（502）
+	ff.err = safefetch.ErrBlocked
+	if rec := e.as(alice, "POST", "/expense/product-info", `{"url":"https://shop.example/p/2"}`); rec.Code != 502 {
+		t.Errorf("取得失敗: %d", rec.Code)
+	}
+	// 1分5回まで
+	ff.err = nil
+	var limited bool
+	for i := 0; i < 8; i++ {
+		if rec := e.as(alice, "POST", "/expense/product-info", `{"url":"https://shop.example/p/1"}`); rec.Code == 429 {
+			limited = true
+		}
+	}
+	if !limited {
+		t.Error("回数制限が働かない")
+	}
+	// 未ログインは401
+	if rec := e.do("POST", "/expense/product-info", `{"url":"https://shop.example/"}`); rec.Code != 401 {
+		t.Errorf("未ログイン: %d", rec.Code)
 	}
 }
