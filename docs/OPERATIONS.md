@@ -176,3 +176,7 @@ docker compose run --rm --no-deps --entrypoint /nuctl api recover-owner \
 | デプロイ・切り戻し | 前述「デプロイ・切り戻し」。GitHub Actionsの`deploy`（承認つき）。手でイメージを起動しない |
 | 証明書 | 自動更新（`certbot.timer`）。期限確認の通知（`nu-cert-check`）が来たら`certbot renew`・`nginx -t`・再読み込み |
 | 障害の最初の確認 | `docker compose -f /srv/nu_app/infrastructure/compose.prod.yaml ps`・`/healthz`・`/readyz`・`journalctl -u nu-backup`・Nginxのログ。APIが止まるとコンテンツのページは5xxになる（`/healthz/`は応答） |
+
+## 既存の支出管理シートの取り込み（`nuctl import-expense-sheet`）
+
+手順・対応付け・実データでの確認結果は [design/phase3-accounting.md §15](design/phase3-accounting.md)。既定はdry-run（何も書かない）。`--apply`の前に、バックアップの成功とdry-runの合計がシートの正しい合計と合うことを確認する。元のスプレッドシートには書き込まない。

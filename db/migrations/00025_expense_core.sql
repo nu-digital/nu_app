@@ -78,7 +78,7 @@ CREATE TABLE expense_requests (
     fiscal_year_id     uuid NOT NULL REFERENCES fiscal_years (id),
     kind               text NOT NULL DEFAULT 'purchase',
     status             text NOT NULL DEFAULT 'draft',
-    requester_id       uuid NOT NULL REFERENCES users (id),
+    requester_id       uuid REFERENCES users (id),                 -- NULLは既存台帳の取り込みで購入者が未割当のもの（legacy_row_keyが必須）
     category_id        uuid REFERENCES expense_categories (id),
     purpose_kind       text NOT NULL DEFAULT 'work',
     project_id         uuid REFERENCES projects (id),
@@ -100,9 +100,17 @@ CREATE TABLE expense_requests (
     decided_by         uuid REFERENCES users (id),
     purchased_on       date,
     settled_at         timestamptz,
+    -- 既存スプレッドシート（支出管理）からの取り込み（docs/design/phase3-accounting.md §15）。取り込み元の行の識別キーで二重取り込みを防ぐ。
+    legacy_row_key        text,
+    legacy_buyer_name     text,
+    legacy_receipt_note   text,                                -- 台帳の「領収書リンク」欄の原文（ファイル名・メモ）。確認済みとは限らない
+    legacy_sheet_total_yen bigint,                             -- 台帳の「総額」の値（単価×数量と食い違う行の確認用）
+    legacy_flags          text[] NOT NULL DEFAULT '{}',        -- 未確認として扱う事項（approval_unconfirmed 等）
     version            integer NOT NULL DEFAULT 1,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT expense_requests_legacy_key_unique UNIQUE (legacy_row_key),
+    CONSTRAINT expense_requests_requester_or_legacy CHECK (requester_id IS NOT NULL OR legacy_row_key IS NOT NULL),
     CONSTRAINT expense_requests_seq_unique UNIQUE (seq),
     CONSTRAINT expense_requests_kind_valid CHECK (kind IN ('purchase', 'transport', 'other')),
     CONSTRAINT expense_requests_status_valid CHECK (status IN ('draft', 'submitted', 'approved', 'returned', 'rejected', 'purchased', 'receipt_submitted', 'receipt_verified', 'settled', 'cancelled')),
@@ -110,8 +118,8 @@ CREATE TABLE expense_requests (
     CONSTRAINT expense_requests_amounts_valid CHECK (quantity BETWEEN 1 AND 10000 AND unit_price_yen BETWEEN 0 AND 100000000 AND shipping_yen BETWEEN 0 AND 100000000 AND discount_yen BETWEEN 0 AND 100000000 AND planned_total_yen >= 0 AND (actual_total_yen IS NULL OR actual_total_yen >= 0)),
     CONSTRAINT expense_requests_total_consistent CHECK (planned_total_yen = quantity::bigint * unit_price_yen + shipping_yen - discount_yen),
     CONSTRAINT expense_requests_text_valid CHECK (char_length(title) <= 200 AND char_length(vendor) <= 200 AND char_length(url) <= 2000 AND char_length(reason) <= 2000),
-    -- 申請以降は、目的と理由が必要（下書きは空でよい）
-    CONSTRAINT expense_requests_submitted_complete CHECK (status IN ('draft', 'cancelled') OR (btrim(title) <> '' AND btrim(reason) <> '' AND category_id IS NOT NULL AND receipt_confirmed))
+    -- 申請以降は、目的と理由が必要（下書きは空でよい。既存台帳の取り込み行は、台帳に無い項目を空のまま「未確認」として持つ）
+    CONSTRAINT expense_requests_submitted_complete CHECK (status IN ('draft', 'cancelled') OR legacy_row_key IS NOT NULL OR (btrim(title) <> '' AND btrim(reason) <> '' AND category_id IS NOT NULL AND receipt_confirmed))
 );
 CREATE INDEX expense_requests_year_status_idx ON expense_requests (fiscal_year_id, status);
 CREATE INDEX expense_requests_requester_idx ON expense_requests (requester_id, created_at DESC);

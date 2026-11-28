@@ -14,7 +14,7 @@ import (
 const createExpenseRequest = `-- name: CreateExpenseRequest :one
 INSERT INTO expense_requests (fiscal_year_id, kind, requester_id, category_id, purpose_kind, project_id, title, vendor, url,
   quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, reason, receipt_confirmed)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, version, created_at, updated_at
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
 `
 
 type CreateExpenseRequestParams struct {
@@ -84,6 +84,11 @@ func (q *Queries) CreateExpenseRequest(ctx context.Context, arg CreateExpenseReq
 		&i.DecidedBy,
 		&i.PurchasedOn,
 		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -267,7 +272,7 @@ func (q *Queries) FiscalYearForDate(ctx context.Context, startsOn pgtype.Date) (
 }
 
 const getExpenseRequest = `-- name: GetExpenseRequest :one
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, version, created_at, updated_at FROM expense_requests WHERE id = $1
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at FROM expense_requests WHERE id = $1
 `
 
 func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -301,6 +306,11 @@ func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (Expens
 		&i.DecidedBy,
 		&i.PurchasedOn,
 		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -309,7 +319,7 @@ func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (Expens
 }
 
 const getExpenseRequestForUpdate = `-- name: GetExpenseRequestForUpdate :one
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, version, created_at, updated_at FROM expense_requests WHERE id = $1 FOR UPDATE
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at FROM expense_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetExpenseRequestForUpdate(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -343,6 +353,11 @@ func (q *Queries) GetExpenseRequestForUpdate(ctx context.Context, id pgtype.UUID
 		&i.DecidedBy,
 		&i.PurchasedOn,
 		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -534,7 +549,7 @@ func (q *Queries) ListExpenseHistory(ctx context.Context, requestID pgtype.UUID)
 }
 
 const listExpenseRequests = `-- name: ListExpenseRequests :many
-SELECT r.id, r.seq, r.fiscal_year_id, r.kind, r.status, r.requester_id, r.category_id, r.purpose_kind, r.project_id, r.title, r.vendor, r.url, r.quantity, r.unit_price_yen, r.shipping_yen, r.discount_yen, r.planned_total_yen, r.actual_total_yen, r.reason, r.receipt_confirmed, r.rules_ack, r.reapproval_needed, r.submitted_at, r.decided_at, r.decided_by, r.purchased_on, r.settled_at, r.version, r.created_at, r.updated_at, COALESCE(p.display_name, '') AS requester_name
+SELECT r.id, r.seq, r.fiscal_year_id, r.kind, r.status, r.requester_id, r.category_id, r.purpose_kind, r.project_id, r.title, r.vendor, r.url, r.quantity, r.unit_price_yen, r.shipping_yen, r.discount_yen, r.planned_total_yen, r.actual_total_yen, r.reason, r.receipt_confirmed, r.rules_ack, r.reapproval_needed, r.submitted_at, r.decided_at, r.decided_by, r.purchased_on, r.settled_at, r.legacy_row_key, r.legacy_buyer_name, r.legacy_receipt_note, r.legacy_sheet_total_yen, r.legacy_flags, r.version, r.created_at, r.updated_at, COALESCE(p.display_name, '') AS requester_name
 FROM expense_requests r LEFT JOIN profiles p ON p.user_id = r.requester_id
 WHERE r.fiscal_year_id = $1 AND ($2::uuid IS NULL OR r.requester_id = $2) AND ($3::text = '' OR r.status = $3)
 ORDER BY r.created_at DESC LIMIT 500
@@ -547,37 +562,42 @@ type ListExpenseRequestsParams struct {
 }
 
 type ListExpenseRequestsRow struct {
-	ID               pgtype.UUID
-	Seq              int64
-	FiscalYearID     pgtype.UUID
-	Kind             string
-	Status           string
-	RequesterID      pgtype.UUID
-	CategoryID       pgtype.UUID
-	PurposeKind      string
-	ProjectID        pgtype.UUID
-	Title            string
-	Vendor           string
-	Url              string
-	Quantity         int32
-	UnitPriceYen     int64
-	ShippingYen      int64
-	DiscountYen      int64
-	PlannedTotalYen  int64
-	ActualTotalYen   pgtype.Int8
-	Reason           string
-	ReceiptConfirmed bool
-	RulesAck         []byte
-	ReapprovalNeeded bool
-	SubmittedAt      pgtype.Timestamptz
-	DecidedAt        pgtype.Timestamptz
-	DecidedBy        pgtype.UUID
-	PurchasedOn      pgtype.Date
-	SettledAt        pgtype.Timestamptz
-	Version          int32
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
-	RequesterName    string
+	ID                  pgtype.UUID
+	Seq                 int64
+	FiscalYearID        pgtype.UUID
+	Kind                string
+	Status              string
+	RequesterID         pgtype.UUID
+	CategoryID          pgtype.UUID
+	PurposeKind         string
+	ProjectID           pgtype.UUID
+	Title               string
+	Vendor              string
+	Url                 string
+	Quantity            int32
+	UnitPriceYen        int64
+	ShippingYen         int64
+	DiscountYen         int64
+	PlannedTotalYen     int64
+	ActualTotalYen      pgtype.Int8
+	Reason              string
+	ReceiptConfirmed    bool
+	RulesAck            []byte
+	ReapprovalNeeded    bool
+	SubmittedAt         pgtype.Timestamptz
+	DecidedAt           pgtype.Timestamptz
+	DecidedBy           pgtype.UUID
+	PurchasedOn         pgtype.Date
+	SettledAt           pgtype.Timestamptz
+	LegacyRowKey        pgtype.Text
+	LegacyBuyerName     pgtype.Text
+	LegacyReceiptNote   pgtype.Text
+	LegacySheetTotalYen pgtype.Int8
+	LegacyFlags         []string
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	RequesterName       string
 }
 
 func (q *Queries) ListExpenseRequests(ctx context.Context, arg ListExpenseRequestsParams) ([]ListExpenseRequestsRow, error) {
@@ -617,6 +637,11 @@ func (q *Queries) ListExpenseRequests(ctx context.Context, arg ListExpenseReques
 			&i.DecidedBy,
 			&i.PurchasedOn,
 			&i.SettledAt,
+			&i.LegacyRowKey,
+			&i.LegacyBuyerName,
+			&i.LegacyReceiptNote,
+			&i.LegacySheetTotalYen,
+			&i.LegacyFlags,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -736,7 +761,7 @@ const setExpenseRequestStatus = `-- name: SetExpenseRequestStatus :one
 UPDATE expense_requests SET status = $2, submitted_at = COALESCE($3, submitted_at), decided_at = COALESCE($4, decided_at),
   decided_by = COALESCE($5, decided_by), purchased_on = COALESCE($6, purchased_on), actual_total_yen = COALESCE($7, actual_total_yen),
   reapproval_needed = $8, settled_at = COALESCE($9, settled_at), version = version + 1, updated_at = now()
-WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, version, created_at, updated_at
+WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
 `
 
 type SetExpenseRequestStatusParams struct {
@@ -792,6 +817,11 @@ func (q *Queries) SetExpenseRequestStatus(ctx context.Context, arg SetExpenseReq
 		&i.DecidedBy,
 		&i.PurchasedOn,
 		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -803,7 +833,7 @@ const updateExpenseRequestDraft = `-- name: UpdateExpenseRequestDraft :one
 UPDATE expense_requests SET category_id = $2, purpose_kind = $3, project_id = $4, title = $5, vendor = $6, url = $7,
   quantity = $8, unit_price_yen = $9, shipping_yen = $10, discount_yen = $11, planned_total_yen = $12, reason = $13,
   receipt_confirmed = $14, version = version + 1, updated_at = now()
-WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, version, created_at, updated_at
+WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
 `
 
 type UpdateExpenseRequestDraftParams struct {
@@ -869,6 +899,11 @@ func (q *Queries) UpdateExpenseRequestDraft(ctx context.Context, arg UpdateExpen
 		&i.DecidedBy,
 		&i.PurchasedOn,
 		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,

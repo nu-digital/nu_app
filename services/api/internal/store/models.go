@@ -224,36 +224,41 @@ type ExpenseHistory struct {
 }
 
 type ExpenseRequest struct {
-	ID               pgtype.UUID
-	Seq              int64
-	FiscalYearID     pgtype.UUID
-	Kind             string
-	Status           string
-	RequesterID      pgtype.UUID
-	CategoryID       pgtype.UUID
-	PurposeKind      string
-	ProjectID        pgtype.UUID
-	Title            string
-	Vendor           string
-	Url              string
-	Quantity         int32
-	UnitPriceYen     int64
-	ShippingYen      int64
-	DiscountYen      int64
-	PlannedTotalYen  int64
-	ActualTotalYen   pgtype.Int8
-	Reason           string
-	ReceiptConfirmed bool
-	RulesAck         []byte
-	ReapprovalNeeded bool
-	SubmittedAt      pgtype.Timestamptz
-	DecidedAt        pgtype.Timestamptz
-	DecidedBy        pgtype.UUID
-	PurchasedOn      pgtype.Date
-	SettledAt        pgtype.Timestamptz
-	Version          int32
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
+	ID                  pgtype.UUID
+	Seq                 int64
+	FiscalYearID        pgtype.UUID
+	Kind                string
+	Status              string
+	RequesterID         pgtype.UUID
+	CategoryID          pgtype.UUID
+	PurposeKind         string
+	ProjectID           pgtype.UUID
+	Title               string
+	Vendor              string
+	Url                 string
+	Quantity            int32
+	UnitPriceYen        int64
+	ShippingYen         int64
+	DiscountYen         int64
+	PlannedTotalYen     int64
+	ActualTotalYen      pgtype.Int8
+	Reason              string
+	ReceiptConfirmed    bool
+	RulesAck            []byte
+	ReapprovalNeeded    bool
+	SubmittedAt         pgtype.Timestamptz
+	DecidedAt           pgtype.Timestamptz
+	DecidedBy           pgtype.UUID
+	PurchasedOn         pgtype.Date
+	SettledAt           pgtype.Timestamptz
+	LegacyRowKey        pgtype.Text
+	LegacyBuyerName     pgtype.Text
+	LegacyReceiptNote   pgtype.Text
+	LegacySheetTotalYen pgtype.Int8
+	LegacyFlags         []string
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
 }
 
 type ExpenseRule struct {
