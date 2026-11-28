@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -36,6 +37,9 @@ type Config struct {
 	DriveReceiptsRootFolderID                              string
 	// 会計台帳（Google Sheets）への同期。SheetsSyncMode は off（既定）・dry-run・on。
 	SheetsLedgerID, SheetsLedgerTab, SheetsSyncMode string
+	// AI補助（申請の下書き）。キーは秘密。月額の上限（ドル）が0なら無効（キーがあっても使わない）。
+	ExpenseAIKey, ExpenseAIModel string
+	ExpenseAIMonthlyLimitUSD     float64
 }
 
 // Load は環境変数を読む。DATABASE_URL と APP_BASE_URL は必須（未設定なら起動しない）。
@@ -87,6 +91,15 @@ func Load(getenv func(string) string) (Config, error) {
 	c.SheetsLedgerID = strings.TrimSpace(getenv("SHEETS_LEDGER_ID"))
 	c.SheetsLedgerTab = valueOr(strings.TrimSpace(getenv("SHEETS_LEDGER_TAB")), "支出管理")
 	c.SheetsSyncMode = strings.TrimSpace(getenv("SHEETS_SYNC_MODE"))
+	c.ExpenseAIKey = strings.TrimSpace(getenv("EXPENSE_AI_API_KEY"))
+	c.ExpenseAIModel = valueOr(strings.TrimSpace(getenv("EXPENSE_AI_MODEL")), "claude-sonnet-5-5")
+	if v := strings.TrimSpace(getenv("EXPENSE_AI_MONTHLY_LIMIT_USD")); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f < 0 || f > 1000 {
+			return Config{}, errors.New("EXPENSE_AI_MONTHLY_LIMIT_USD は0〜1000の数値にしてください")
+		}
+		c.ExpenseAIMonthlyLimitUSD = f
+	}
 	c.MediaDir = strings.TrimSpace(getenv("MEDIA_DIR"))
 	if c.MediaDir != "" && !strings.HasPrefix(c.MediaDir, "/") {
 		return Config{}, errors.New("MEDIA_DIR は絶対パスで指定してください")

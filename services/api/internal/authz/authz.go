@@ -294,6 +294,7 @@ var table = []Action{
 	{"expense.requests.update", "PATCH", "/expense/requests/{id}", rule{relations: []relation{requester}}},
 	{"expense.requests.transition", "POST", "/expense/requests/{id}/transition", anyMember},
 	{"expense.summary", "GET", "/expense/summary", adminOnly},
+	{"expense.assist", "POST", "/expense/requests/{id}/assist", rule{relations: []relation{requester}}},
 	{"expense.sync.status", "GET", "/expense/sync", adminOnly},
 	{"expense.sync.retry", "POST", "/expense/sync/{id}/retry", adminOnly},
 	{"expense.product.info", "POST", "/expense/product-info", anyMember},

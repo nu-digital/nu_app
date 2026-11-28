@@ -60,6 +60,10 @@ services:
       GOOGLE_OAUTH_REFRESH_TOKEN: ${GOOGLE_OAUTH_REFRESH_TOKEN:-}
       DRIVE_RECEIPTS_ROOT_FOLDER_ID: ${DRIVE_RECEIPTS_ROOT_FOLDER_ID:-}
       SHEETS_LEDGER_ID: ${SHEETS_LEDGER_ID:-}
+      # 申請のAI補助（Claude）。キーと月額の上限（ドル）の両方が設定されたときだけ有効。ぬるの予算（月$60のAPIクレジット）とは別に上限を決める（docs/design/phase3-accounting.md §20）
+      EXPENSE_AI_API_KEY: ${EXPENSE_AI_API_KEY:-}
+      EXPENSE_AI_MODEL: ${EXPENSE_AI_MODEL:-claude-sonnet-5-5}
+      EXPENSE_AI_MONTHLY_LIMIT_USD: ${EXPENSE_AI_MONTHLY_LIMIT_USD:-0}
       SHEETS_LEDGER_TAB: ${SHEETS_LEDGER_TAB:-支出管理}
       # 台帳への同期: off（既定）・dry-run（書き込まず履歴だけ）・on。本番のシートへ書くのは運用責任者の承認後（docs/design/phase3-accounting.md §19）
       SHEETS_SYNC_MODE: ${SHEETS_SYNC_MODE:-off}
