@@ -32,6 +32,7 @@
 | [ARCHITECTURE](ARCHITECTURE.md) | サービス境界・責任・セキュリティ・ディレクトリ構成 |
 | [DATABASE](DATABASE.md) | 論理モデルとデータ整合性（**DDLの正本は `db/migrations`**） |
 | [API](API.md) | APIの契約と権限（認可表の正本は [AUTHZ](AUTHZ.md)＋`services/api/internal/authz`） |
+| [ACCOUNTING](ACCOUNTING.md) | **会計機能（予算・支出・領収書・台帳）の運用と引き継ぎの入口**。仕様の詳細は [design/phase3-accounting.md](design/phase3-accounting.md)・[design/phase3-nul-safety.md](design/phase3-nul-safety.md)（ぬるの安全性） |
 | [DESIGN](DESIGN.md) | UI・デザインの方針 |
 | [FRONTEND](FRONTEND.md) | フロントエンドの現状、単体開発・モック・共通部品の比較と段階導入案（レビュー待ち） |
 | [design/ui-overhaul.md](design/ui-overhaul.md) | **UI/UX大改善プロジェクトの計画・仕様・進捗**（物品・記事・プロフィール・全体。実施中） |
