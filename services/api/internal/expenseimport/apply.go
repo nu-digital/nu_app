@@ -96,7 +96,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, items []Item, planProblems []s
 	}
 	unmapped := map[string]bool{}
 	for _, it := range items {
-		cid, ok := cats[it.Category]
+		cid, ok := cats[AppCategory(it.Category)]
 		if !ok {
 			rep.Problems = append(rep.Problems, fmt.Sprintf("行%d: カテゴリ %q が会計のカテゴリにありません（先に管理画面で追加してください）", it.Line, it.Category))
 			continue
@@ -212,4 +212,17 @@ func nullableInt(v *int64) any {
 		return nil
 	}
 	return *v
+}
+
+// AppCategory は、既存の台帳の費目名を、nu_appの費目名（大学の区分）に直す（物品→物品費・印刷→印刷費・通信費→通信運搬費。交通費はそのまま）。
+func AppCategory(sheet string) string {
+	switch sheet {
+	case "物品":
+		return "物品費"
+	case "印刷":
+		return "印刷費"
+	case "通信費":
+		return "通信運搬費"
+	}
+	return sheet
 }

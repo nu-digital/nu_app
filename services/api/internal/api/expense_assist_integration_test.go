@@ -52,7 +52,7 @@ const userMsg = `{"messages":[{"role":"user","text":"これを3個買いたい�
 // AIの更新は、通常の入力検査を通ったものだけが下書きに反映される。合計はアプリが計算し、領収書の確認（本人の操作）はAIでは変わらない。
 func TestAssistUpdatesDraftWithServerSideTotals(t *testing.T) {
 	e, alice, _, _, id, f, _ := assistSetup(t)
-	f.resp = toolResp("3個ですね。反映しました。", `{"title":"テーブルクロス","quantity":3,"unitPriceYen":1980,"vendor":"ショップ","categoryName":"物品","projectName":"秋の展示","reason":"展示の装飾のため"}`)
+	f.resp = toolResp("3個ですね。反映しました。", `{"title":"テーブルクロス","quantity":3,"unitPriceYen":1980,"vendor":"ショップ","categoryName":"物品費","projectName":"秋の展示","reason":"展示の装飾のため"}`)
 	code, out := e.assistCall(alice, id, userMsg)
 	if code != 200 {
 		t.Fatalf("%d %v", code, out)

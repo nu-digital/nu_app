@@ -33,7 +33,7 @@ func exSetup(t *testing.T) (*env, actor, actor, actor, string, string, string) {
 	var y struct{ ID string }
 	decode(t, rec, &y)
 	var cat, proj string
-	if err := e.pool.QueryRow(context.Background(), `SELECT id::text FROM expense_categories WHERE name='物品'`).Scan(&cat); err != nil {
+	if err := e.pool.QueryRow(context.Background(), `SELECT id::text FROM expense_categories WHERE name='物品費'`).Scan(&cat); err != nil {
 		t.Fatal(err)
 	}
 	rec = e.as(alice, "POST", "/expense/projects", `{"name":"秋の展示","kind":"event"}`)
