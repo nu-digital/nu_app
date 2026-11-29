@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nu-digital/nu_app/services/api/internal/gdrive"
+	"github.com/nu-digital/nu_app/services/api/internal/gsheets"
+	"github.com/nu-digital/nu_app/services/api/internal/sheetsync"
 )
 
 // Runner は定期ジョブの実行。
@@ -24,6 +26,9 @@ type Runner struct {
 	Now        func() time.Time
 	// ReceiptPendingDays は、購入報告から領収書が未提出のまま何日たったら「提出が滞っている」と知らせるか。0なら無効（大学の提出期限が未確認のため、既定は無効）。
 	ReceiptPendingDays int
+	// Sheet は台帳（Google Sheets）。nilなら台帳の手編集の検知はしない（読み取りだけ。書き込まない）。
+	Sheet             gsheets.Sheet
+	SheetID, SheetTab string
 	// MaxDriveChecks は1回の実行でDriveに問い合わせる領収書の上限（APIの利用制限への配慮）。
 	MaxDriveChecks int
 }
@@ -165,6 +170,18 @@ func (r *Runner) CheckIntegrity(ctx context.Context) (Result, error) {
 			}
 		}
 	}
+	// 台帳の手編集・行の欠落・申請IDの重複（読み取りだけ）。読めなかった回は「問題なし」とは扱わず、既存の問題も閉じない
+	sheetChecked := false
+	if r.Sheet != nil {
+		if drift, err := sheetsync.DetectDrift(ctx, r.Pool, r.Sheet, r.SheetID, r.SheetTab); err != nil {
+			r.log().Warn("台帳の読み取りに失敗しました（この回の台帳の確認を中断します）")
+		} else {
+			sheetChecked = true
+			for _, d := range drift {
+				found = append(found, issue{d.Kind, d.Ref, d.Detail})
+			}
+		}
+	}
 	rows, err := r.Pool.Query(ctx, `SELECT q.id::text, 'E-' || lpad(q.seq::text, 5, '0'), q.status FROM expense_requests q
 	  WHERE q.status IN ('receipt_verified', 'settled') AND q.legacy_row_key IS NULL AND COALESCE(q.paper_receipt, '') <> 'received'
 	    AND NOT EXISTS (SELECT 1 FROM expense_receipts x WHERE x.request_id = q.id AND x.status IN ('submitted', 'verified'))`)
@@ -250,7 +267,7 @@ func (r *Runner) CheckIntegrity(ctx context.Context) (Result, error) {
 	}
 	open.Close()
 	for _, o := range ops {
-		if seen[o.kind+"|"+o.ref] || (o.kind == "receipt_missing_in_drive" && !driveChecked) || (o.kind == "receipt_pending_long" && r.ReceiptPendingDays == 0) {
+		if seen[o.kind+"|"+o.ref] || (o.kind == "receipt_missing_in_drive" && !driveChecked) || (o.kind == "receipt_pending_long" && r.ReceiptPendingDays == 0) || (strings.HasPrefix(o.kind, "sheet_") && !sheetChecked) {
 			continue
 		}
 		if _, err := tx.Exec(ctx, `UPDATE integrity_issues SET resolved_at = now() WHERE id = $1`, o.id); err != nil {

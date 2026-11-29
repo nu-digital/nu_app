@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import { ExpenseNav, Money, PaperBadge, StatusBadge, isAdminRole } from "@/components/expense/Common";
+import BuyerEditor from "@/components/assets/BuyerEditor";
 import ClassifyPanel from "@/components/expense/ClassifyPanel";
 import RequestImage from "@/components/expense/RequestImage";
 import { ReceiptList, ReceiptUploader } from "@/components/expense/Receipts";
@@ -159,6 +160,7 @@ function Detail({ me }: { me: Me }) {
           <Money label="予定の合計" value={yen(r.plannedTotalYen)} note={`${r.quantity}個 × ${yen(r.unitPriceYen)}、送料 ${yen(r.shippingYen)}、割引 ${yen(r.discountYen)}`} />
           {r.actualTotalYen !== null && <Money label="実際の購入金額" value={yen(r.actualTotalYen)} note={r.purchasedOn ? `購入日 ${r.purchasedOn}` : undefined} />}
           <Money label="目的" value={purposeLabel(r.purposeKind)} note={project ? `${project.name}（${projectKindLabel(project.kind)}）` : r.projectId ? undefined : "紐付けなし"} />
+          {r.projectId && <div className="money"><dt>作品・イベントの詳細</dt><dd><Link href={`/projects/${r.projectId}`}>購入品・アセット・制作メンバー・支出を見る</Link></dd></div>}
           <Money label="カテゴリ" value={category?.name ?? "—"} />
           {r.vendor && <Money label="購入先" value={r.vendor} />}
           <div className="money"><dt>購入理由</dt><dd className="pre">{r.reason || "—"}</dd></div>
@@ -166,6 +168,13 @@ function Detail({ me }: { me: Me }) {
           <Money label="領収書が発行されることの確認" value={r.receiptConfirmed ? "確認済み" : "未確認"} />
         </dl>
       </section>
+
+      {(mine || admin) && (d.buyer || admin) && (
+        <section className="panel" aria-labelledby="buyer-title">
+          <h2 id="buyer-title">購入者・管理担当者</h2>
+          <BuyerEditor kind="request" id={r.id} buyer={d.buyer} manager={d.manager} admin={admin} canUnlink={false} onSaved={async () => { await reload(); }} />
+        </section>
+      )}
 
       {(mine || admin) && <RequestImage request={r} readOnly={r.status === "cancelled"} onChanged={() => { void reload().catch(() => undefined); }} />}
 

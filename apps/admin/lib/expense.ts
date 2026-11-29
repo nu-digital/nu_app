@@ -4,7 +4,7 @@
 import { call, callForm, ok, toError } from "./api";
 
 export * from "./expense-view";
-import type { ExpenseRequest, Meta, Project, ProductInfo, Receipt, RequestDetail, RequestInput, Rule, Summary, SyncStatus, BudgetTransfer, TransferInput } from "./expense-view";
+import type { ExpenseRequest, Meta, Project, ProjectDetail, ProductInfo, Receipt, RequestDetail, RequestInput, Rule, Summary, SyncStatus, BudgetTransfer, TransferInput } from "./expense-view";
 
 export const getMeta = async () => ok<Meta>(await call("GET", "/expense/meta"), 200);
 export const listRequests = async (scopeAll: boolean) => ok<{ items: ExpenseRequest[] }>(await call("GET", `/expense/requests${scopeAll ? "?scope=all" : ""}`), 200);
@@ -13,8 +13,10 @@ export const createRequest = async (b: RequestInput) => ok<ExpenseRequest>(await
 export const updateRequest = async (id: string, b: RequestInput) => ok<ExpenseRequest>(await call("PATCH", `/expense/requests/${id}`, b), 200);
 export const transition = async (id: string, b: { to: string; note?: string; actualYen?: number; purchasedOn?: string }) =>
   ok<ExpenseRequest>(await call("POST", `/expense/requests/${id}/transition`, b), 200);
-export const createProject = async (b: { name: string; kind: string; status?: string }) => ok<Project>(await call("POST", "/expense/projects", { status: "planning", ...b }), 201);
-export const updateProject = async (id: string, b: { name: string; kind: string; status: string }) => ok<Project>(await call("PATCH", `/expense/projects/${id}`, b), 200);
+export const createProject = async (b: { name: string; kind: string; status?: string; contentId?: string }) => ok<Project>(await call("POST", "/expense/projects", { status: "planning", ...b }), 201);
+export const getProject = async (id: string) => ok<ProjectDetail>(await call("GET", `/expense/projects/${id}`), 200);
+/** 作品・イベントの編集（Admin）。送らなかった項目は変わらない（記事・作品への紐付け・日付・メモを保つ）。 */
+export const updateProject = async (id: string, b: { name?: string; kind?: string; status?: string; contentId?: string; note?: string; startsOn?: string; endsOn?: string }) => ok<Project>(await call("PATCH", `/expense/projects/${id}`, b), 200);
 export const getSummary = async (fiscalYearId?: string) => ok<Summary>(await call("GET", `/expense/summary${fiscalYearId ? `?fiscalYearId=${encodeURIComponent(fiscalYearId)}` : ""}`), 200);
 export const createYear = async (b: { label: string; startsOn: string; endsOn: string; budgetYen: number }) => ok<{ id: string; label: string; budgetYen: number }>(await call("POST", "/expense/years", b), 201);
 export const putBudget = async (id: string, b: { budgetYen: number; allocations: { categoryId: string; amountYen: number }[] }) => ok<{ ok: boolean }>(await call("PUT", `/expense/years/${id}/budget`, b), 200);

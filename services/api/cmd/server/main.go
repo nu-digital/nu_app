@@ -104,13 +104,15 @@ func run(log *slog.Logger) error {
 		log.Warn("Googleの認証情報が未設定のため、領収書のDrive保存は無効です")
 	}
 
+	var ledger gsheets.Sheet // 台帳の手編集の検知（定期チェック。読み取りだけ）に使う
 	// 会計台帳（Google Sheets）への同期。SHEETS_SYNC_MODE が off（既定）なら何もしない。dry-run は書き込まずに履歴だけ残す。
 	if mode := sheetsync.ParseMode(cfg.SheetsSyncMode); mode != sheetsync.ModeOff {
 		dc, ok := drive.(*gdrive.Client)
 		if !ok || cfg.SheetsLedgerID == "" {
 			log.Warn("SHEETS_SYNC_MODEが有効ですが、Googleの認証情報またはSHEETS_LEDGER_IDが未設定のため、台帳の同期は起動しません")
 		} else {
-			syncer := &sheetsync.Syncer{Pool: pool, Sheet: gsheets.New(cfg.SheetsLedgerID, dc), SpreadsheetID: cfg.SheetsLedgerID, Tab: cfg.SheetsLedgerTab, Mode: mode, Log: log, AppBaseURL: cfg.AppBaseURL}
+			ledger = gsheets.New(cfg.SheetsLedgerID, dc)
+			syncer := &sheetsync.Syncer{Pool: pool, Sheet: ledger, SpreadsheetID: cfg.SheetsLedgerID, Tab: cfg.SheetsLedgerTab, Mode: mode, Log: log, AppBaseURL: cfg.AppBaseURL}
 			go syncer.Run(ctx)
 			log.Info("台帳（Google Sheets）の同期を起動しました", "mode", string(mode))
 		}
@@ -126,7 +128,7 @@ func run(log *slog.Logger) error {
 	}
 
 	// 定期の確認（アセットの契約期限の通知・整合性のチェック。6時間ごと。冪等）
-	go (&jobs.Runner{Pool: pool, Drive: drive, AppBaseURL: cfg.AppBaseURL, Log: log, ReceiptPendingDays: cfg.ReceiptPendingDays}).Run(ctx)
+	go (&jobs.Runner{Pool: pool, Drive: drive, Sheet: ledger, SheetID: cfg.SheetsLedgerID, SheetTab: cfg.SheetsLedgerTab, AppBaseURL: cfg.AppBaseURL, Log: log, ReceiptPendingDays: cfg.ReceiptPendingDays}).Run(ctx)
 
 	// /healthz・/readyz（インフラ用）と /api/v1（認証付きAPI）を1つのサーバーで提供する。
 	root := http.NewServeMux()

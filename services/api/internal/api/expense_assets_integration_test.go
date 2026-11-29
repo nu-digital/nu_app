@@ -104,6 +104,19 @@ func TestRegisterInventoryFromExpense(t *testing.T) {
 	if name != "HDMIケーブル 2m" || loc != "棚A" || qty != 4 {
 		t.Errorf("新規の物品: %q %q %d", name, loc, qty)
 	}
+	// 物品の詳細に購入者（アイコン・名前）が出る。購入申請のIDは管理者だけ
+	var det struct {
+		Buyer     *struct{ DisplayName string }
+		RequestID string
+	}
+	decode(t, e.as(root, "GET", "/inventory/items/"+out["itemId"].(string), ""), &det)
+	if det.Buyer == nil || det.Buyer.DisplayName == "" || det.RequestID != r2.ID {
+		t.Errorf("管理者の物品詳細: %+v", det)
+	}
+	decode(t, e.as(bob, "GET", "/inventory/items/"+out["itemId"].(string), ""), &det)
+	if det.Buyer == nil || det.RequestID != "" {
+		t.Errorf("メンバーの物品詳細（申請IDは出さない）: %+v", det)
+	}
 	// 登録済みの申請の分類は変えられない
 	if code, _ := e.post(root, "/expense/requests/"+r.ID+"/classify", `{"kind":"digital_asset"}`); code != 409 {
 		t.Errorf("登録済みの分類変更: %d", code)

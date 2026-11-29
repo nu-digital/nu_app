@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -12,10 +13,10 @@ import Select from "@/components/ui/Select";
 import TextField from "@/components/ui/TextField";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { describe } from "@/lib/api";
+import { createContent, describe } from "@/lib/api";
 import type { AssistProduct } from "@/lib/assets";
 import {
-  KINDS, PURPOSES, PROJECT_KINDS, createProject, createRequest, getMeta, hintTexts, matchHints, productErrorText, needsProject, previewTotal, productImageUrl, readProduct, transition, updateRequest, yen,
+  KINDS, PURPOSES, PROJECT_KINDS, createProject, suggestSlug, createRequest, getMeta, hintTexts, matchHints, productErrorText, needsProject, previewTotal, productImageUrl, readProduct, transition, updateRequest, yen,
   type ExpenseRequest, type Kind, type Meta, type Project, type PurposeKind, type RequestInput,
 } from "@/lib/expense";
 
@@ -43,7 +44,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   const [imageSaved, setImageSaved] = useState(false);
   const [changed, setChanged] = useState<string[]>([]);
   const [product, setProduct] = useState<AssistProduct | null>(null);
-  const [np, setNp] = useState<{ name: string; kind: Project["kind"] } | null>(null);
+  const [np, setNp] = useState<{ name: string; kind: Project["kind"]; draft: boolean; slug: string } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -172,11 +173,22 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   async function onNewProject() {
     if (!np || !np.name.trim()) return;
     try {
-      const p = await createProject({ name: np.name.trim(), kind: np.kind });
+      let contentId: string | undefined;
+      if (np.draft && np.kind !== "other") {
+        // 記事・作品の下書き（公式サイトには公開されない）。作品は「作品」、イベントは「ブログ記事」の下書き
+        try {
+          const c = await createContent({ type: np.kind === "work" ? "project" : "article", section: np.kind === "work" ? "project" : "blog", slug: np.slug.trim(), title: np.name.trim(), markdown: "" });
+          contentId = c.id;
+        } catch (e) {
+          setError(`${describe(e)}（作品・イベントはまだ登録していません。URL用の名前を直して、もう一度登録してください）`);
+          return;
+        }
+      }
+      const p = await createProject({ name: np.name.trim(), kind: np.kind, ...(contentId ? { contentId } : {}) });
       setMeta((m) => (m ? { ...m, projects: [...m.projects, p] } : m));
       set("projectId", p.id);
       setNp(null);
-      toast("success", `「${p.name}」を登録しました。`);
+      toast("success", contentId ? `「${p.name}」を登録し、記事・作品の下書きも作りました。` : `「${p.name}」を登録しました。`);
     } catch (e) {
       setError(describe(e));
       setNp(null);
@@ -208,7 +220,8 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
               <option value="">選んでください</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
-            <Button variant="default" fullWidth={false} onClick={() => setNp({ name: "", kind: f.purposeKind === "event" ? "event" : "work" })}>ない場合は新しく登録する</Button>
+            <Button variant="default" fullWidth={false} onClick={() => setNp({ name: "", kind: f.purposeKind === "event" ? "event" : "work", draft: true, slug: suggestSlug(f.purposeKind === "event" ? "event" : "work") })}>ない場合は新しく登録する</Button>
+            {f.projectId && <Link className="hint" href={`/projects/${f.projectId}`} target="_blank">選んだ作品・イベントの詳細（購入品・アセット・支出）を見る</Link>}
           </div>
         )}
         <div className={chg("categoryId")}>
@@ -288,13 +301,25 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
         <Button variant="default" fullWidth={false} disabled={busy} onClick={() => void onSaveDraft()}>下書きとして保存</Button>
       </div>
 
-      <Dialog open={np !== null} title="作品・イベントを登録する" onClose={() => setNp(null)} actions={<Button fullWidth={false} disabled={!np?.name.trim()} onClick={() => void onNewProject()}>登録する</Button>}>
+      <Dialog open={np !== null} title="作品・イベントを登録する" onClose={() => setNp(null)} actions={<Button fullWidth={false} disabled={!np?.name.trim() || (np.draft && np.kind !== "other" && !np.slug.trim())} onClick={() => void onNewProject()}>登録する</Button>}>
         {np && (
           <div>
             <div className="field"><TextField id="np-name" label="名前（必須）" maxLength={80} value={np.name} onChange={(v: string) => setNp({ ...np, name: v })} /></div>
-            <Select id="np-kind" label="種類" value={np.kind} onChange={(v) => setNp({ ...np, kind: v as Project["kind"] })}>
+            <Select id="np-kind" label="種類" value={np.kind} onChange={(v) => setNp({ ...np, kind: v as Project["kind"], slug: suggestSlug(v as Project["kind"]) })}>
               {PROJECT_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
             </Select>
+            {np.kind !== "other" && (
+              <>
+                <label className="check"><input type="checkbox" checked={np.draft} onChange={(e) => setNp({ ...np, draft: e.target.checked })} /> {np.kind === "work" ? "作品記事の下書きも同時に作る" : "イベントの報告記事の下書きも同時に作る"}</label>
+                <p className="hint">公式サイトには公開されません（下書きとして保存。公開は編集者が行います）。あとから「記事・作品」で書き進められ、購入品・アセット・支出はこの作品・イベントの詳細にまとまります。</p>
+                {np.draft && (
+                  <div className="field">
+                    <TextField id="np-slug" label="URL用の名前（英数字）" maxLength={100} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={np.slug} onChange={(v: string) => setNp({ ...np, slug: v })} />
+                    <p className="hint">公開したときのURLになり、<strong>作成後は変えられません</strong>。</p>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
       </Dialog>

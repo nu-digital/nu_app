@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import ItemStatusBadges from "@/components/ItemStatus";
+import { PersonChip } from "@/components/ui/Avatar";
 import MediaImg from "@/components/MediaImg";
 import Notice from "@/components/Notice";
 import Button from "@/components/ui/Button";
@@ -120,6 +121,13 @@ function Detail() {
           <ItemStatusBadges item={it} />
           <p className="location-line"><span className="label">保管場所</span> <strong data-testid="item-location">{it.location || "未設定"}</strong></p>
           {it.description && <p className="bio">{it.description}</p>}
+          {(it.buyer || it.manager) && (
+            <div className="item-people" data-testid="item-people">
+              {it.buyer && <PersonChip name={it.buyer.displayName} mediaId={it.buyer.avatarMediaId} linked={it.buyer.linked} role="購入" />}
+              {it.manager && <PersonChip name={it.manager.displayName} mediaId={it.manager.avatarMediaId} role="管理担当" />}
+              {it.requestId && <Link className="hint" href={`/expense/requests/${it.requestId}`}>購入申請を開く（購入者の変更はこちら）</Link>}
+            </div>
+          )}
           {msg && <Notice kind="error">{msg}</Notice>}
 
           <section className="borrow-box" aria-labelledby="stock-title">

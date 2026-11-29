@@ -128,6 +128,17 @@ type AgentToolAudit struct {
 	Ok        bool
 }
 
+type AssetChangeHistory struct {
+	ID      int64
+	AssetID pgtype.UUID
+	At      pgtype.Timestamptz
+	ActorID pgtype.UUID
+	Field   string
+	Before  string
+	After   string
+	Note    string
+}
+
 type AuditLog struct {
 	ID          pgtype.UUID
 	ActorUserID pgtype.UUID
@@ -238,6 +249,10 @@ type DigitalAsset struct {
 	ImageSourceUrl   pgtype.Text
 	ImageNote        pgtype.Text
 	EnrichmentStatus pgtype.Text
+	UsageScope       string
+	ScopeProjectID   pgtype.UUID
+	ManagerID        pgtype.UUID
+	LegacyBuyerName  pgtype.Text
 }
 
 type DigitalAssetUser struct {
@@ -359,6 +374,7 @@ type ExpenseRequest struct {
 	ImageSourceUrl      pgtype.Text
 	ImageNote           pgtype.Text
 	EnrichmentStatus    pgtype.Text
+	ManagerID           pgtype.UUID
 }
 
 type ExpenseRule struct {

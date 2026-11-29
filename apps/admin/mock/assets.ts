@@ -10,6 +10,8 @@ type Plan = { name: string; categoryId: string; quantity: number; location: stri
 type Asset = {
   id: string; name: string; kind: string; vendor: string; url: string; licenseType: string; seats: number | null; purchasedOn: string | null; priceYen: number | null; expiresOn: string | null;
   autoRenew: boolean | null; purchaserId: string; requestId: string; note: string; users: { userId: string; projectId: string }[];
+  usageScope: string; scopeProjectId: string; managerId: string; legacyBuyerName: string;
+  history: { at: string; actorName: string; field: string; before: string; after: string; note: string }[];
 };
 /** expense.ts のモックから渡される、申請の最小限の操作 */
 export type ExpenseHooks = {
@@ -45,17 +47,23 @@ export function createAssetsMock(db: Db, h: ExpenseHooks) {
   const classes = new Map<string, Kind>();
   const links = new Map<string, string>(); // requestId → itemId
   const assetByReq = new Map<string, string>();
-  const assets: Asset[] = [
+  const seedAssets: Omit<Asset, "usageScope" | "scopeProjectId" | "managerId" | "legacyBuyerName" | "history">[] = [
     { id: "as-1", name: "動画編集ソフト 年間ライセンス（架空）", kind: "subscription", vendor: "架空ソフト社", url: "https://example.com/video-editor", licenseType: "seat", seats: 3, purchasedOn: "2026-04-10", priceYen: 36000, expiresOn: day(12), autoRenew: true, purchaserId: "u-admin", requestId: "", note: "更新の判断は11月中に。", users: [{ userId: "u-editor", projectId: "pj-2" }, { userId: "u-member", projectId: "" }] },
     { id: "as-2", name: "効果音ライブラリ（架空）", kind: "asset", vendor: "音素材ストア", url: "https://example.com/se", licenseType: "perpetual", seats: null, purchasedOn: "2026-05-02", priceYen: 8800, expiresOn: null, autoRenew: null, purchaserId: "u-owner", requestId: "", note: "", users: [{ userId: "u-member", projectId: "pj-1" }] },
     { id: "as-3", name: "3Dモデリングソフト（旧プラン・架空）", kind: "software", vendor: "架空3D社", url: "", licenseType: "unknown", seats: 2, purchasedOn: "2025-09-01", priceYen: 24000, expiresOn: day(-20), autoRenew: false, purchaserId: "u-admin", requestId: "", note: "", users: [] },
     { id: "as-4", name: "作画用フォントセット（架空）", kind: "asset", vendor: "フォント工房", url: "", licenseType: "team", seats: null, purchasedOn: null, priceYen: null, expiresOn: day(200), autoRenew: null, purchaserId: "u-editor", requestId: "", note: "", users: [] },
   ];
+  const assets: Asset[] = seedAssets.map((a) => ({ ...a, usageScope: a.id === "as-1" ? "seat_limited" : a.id === "as-4" ? "org_shared" : "unconfirmed", scopeProjectId: "", managerId: a.id === "as-2" ? "u-admin" : "", legacyBuyerName: "", history: [] }));
   let assetSeq = assets.length;
   const userName = (id: string) => Object.values(ROLE_USERS).find((u) => u.id === id)?.displayName ?? "不明";
-  const asView = (a: Asset, detail: boolean) => ({
+  const person = (id: string, legacy = "") => (id ? { userId: id, displayName: userName(id), avatarMediaId: "", linked: true } : legacy ? { userId: "", displayName: legacy, avatarMediaId: "", linked: false } : null);
+  const asView = (a: Asset, detail: boolean, admin = false) => ({
     id: a.id, name: a.name, kind: a.kind, vendor: a.vendor, url: a.url, licenseType: a.licenseType, seats: a.seats, purchasedOn: a.purchasedOn, priceYen: a.priceYen, expiresOn: a.expiresOn,
     autoRenew: a.autoRenew, purchaser: userName(a.purchaserId), requestId: a.requestId, note: a.note, userCount: a.users.length, ...(ENRICHED_ASSETS[a.id] ?? {}),
+    usageScope: a.usageScope, scopeProjectId: a.scopeProjectId, scopeProjectName: h.projects.find((p) => p.id === a.scopeProjectId)?.name ?? "",
+    seatsRemaining: a.seats != null ? a.seats - a.users.length : null, buyer: person(a.purchaserId, a.legacyBuyerName), manager: person(a.managerId),
+    ...(!detail && a.users.length ? { members: a.users.slice(0, 6).map((u) => ({ userId: u.userId, displayName: userName(u.userId), avatarMediaId: "", projectId: "", projectName: "" })), projects: [...new Set(a.users.map((u) => h.projects.find((p) => p.id === u.projectId)?.name).filter(Boolean))] } : {}),
+    ...(detail && admin && a.history.length ? { history: a.history } : {}),
     ...(detail && a.users.length ? { users: a.users.map((u) => ({ userId: u.userId, displayName: userName(u.userId), projectId: u.projectId, projectName: h.projects.find((p) => p.id === u.projectId)?.name ?? "" })) } : {}),
   });
   function checkAsset(b: Record<string, unknown>): string | null {
@@ -71,6 +79,17 @@ export function createAssetsMock(db: Db, h: ExpenseHooks) {
     purchasedOn: b.purchasedOn ? String(b.purchasedOn) : null, priceYen: b.priceYen == null ? null : Number(b.priceYen), expiresOn: b.expiresOn ? String(b.expiresOn) : null,
     autoRenew: typeof b.autoRenew === "boolean" ? b.autoRenew : null, note: String(b.note ?? ""),
   });
+  const scopeOf = (b: Record<string, unknown>) => ({ usageScope: b.usageScope ? String(b.usageScope) : "", scopeProjectId: b.usageScope === "project_only" ? String(b.scopeProjectId ?? "") : "" });
+  const SCOPES = ["unconfirmed", "org_shared", "seat_limited", "named_members", "project_only"];
+  const scopeError = (b: Record<string, unknown>): string | null => {
+    const s = String(b.usageScope ?? "");
+    if (!s) return null;
+    if (!SCOPES.includes(s)) return "利用形態が正しくありません";
+    if (s === "seat_limited" && b.seats == null) return "「人数（席）に上限あり」では、利用可能人数を入力してください";
+    if (s === "project_only" && !b.scopeProjectId) return "「特定の作品・イベントに限定」では、対象の作品・イベントを選んでください";
+    return null;
+  };
+  const note = (a: Asset, me: string, field: string, before: string, after: string, why = "") => a.history.unshift({ at: new Date().toISOString(), actorName: me, field, before, after, note: why });
 
   const activeItems = () => (db.items as { id: string; name: string; archived: boolean; mode: string; totalQuantity: number }[]).filter((i) => !i.archived);
 
@@ -128,21 +147,25 @@ export function createAssetsMock(db: Db, h: ExpenseHooks) {
     if (p === "/assets" && method === "GET") return { status: 200, json: { items: assets.map((a) => asView(a, false)) } };
     if (p === "/assets" && method === "POST") {
       if (!isAdmin) return forbidden();
-      const e = checkAsset(b);
+      const e = checkAsset(b) ?? scopeError(b);
       if (e) return invalid(e);
-      const a: Asset = { id: `as-${++assetSeq}`, ...fromBody(b), purchaserId: "", requestId: "", users: [] };
+      const sc = scopeOf(b);
+      const a: Asset = { id: `as-${++assetSeq}`, ...fromBody(b), purchaserId: "", requestId: "", users: [], usageScope: sc.usageScope || "unconfirmed", scopeProjectId: sc.scopeProjectId, managerId: "", legacyBuyerName: "", history: [] };
       assets.push(a);
       return { status: 201, json: asView(a, false) };
     }
     if ((m = p.match(/^\/assets\/([^/]+)$/))) {
       const a = assets.find((x) => x.id === m![1]);
       if (!a) return err(404, "NOT_FOUND", "見つかりません");
-      if (method === "GET") return { status: 200, json: asView(a, true) };
+      if (method === "GET") return { status: 200, json: asView(a, true, isAdmin) };
       if (method === "PATCH") {
         if (!isAdmin) return forbidden();
-        const e = checkAsset(b);
+        const e = checkAsset(b) ?? scopeError(b);
         if (e) return invalid(e);
+        const sc = scopeOf(b);
+        if (sc.usageScope && sc.usageScope !== a.usageScope) note(a, userName(me), "usage_scope", a.usageScope, sc.usageScope);
         Object.assign(a, fromBody(b));
+        if (sc.usageScope) Object.assign(a, sc);
         return { status: 200, json: asView(a, false) };
       }
     }
@@ -155,6 +178,32 @@ export function createAssetsMock(db: Db, h: ExpenseHooks) {
       if (a.seats != null && users.length > a.seats) return err(422, "SEATS_EXCEEDED", `利用可能人数（${a.seats}人）を超えています。ライセンス条件を確認してください`);
       a.users = users.map((u) => ({ userId: u.userId, projectId: u.projectId ?? "" }));
       return { status: 200, json: { ok: true, count: users.length } };
+    }
+
+    if ((m = p.match(/^\/assets\/([^/]+)\/assign-members$/)) && method === "POST") {
+      if (!isAdmin) return forbidden();
+      const a = assets.find((x) => x.id === m![1]);
+      if (!a) return err(404, "NOT_FOUND", "見つかりません");
+      if (a.usageScope === "unconfirmed") return err(409, "LICENSE_UNCONFIRMED", "ライセンス条件が未確認です。利用形態を設定してから割り当ててください");
+      const missing = Object.values(ROLE_USERS).filter((u) => !a.users.some((x) => x.userId === u.id));
+      if (a.seats != null && a.users.length + missing.length > a.seats) return err(422, "SEATS_EXCEEDED", `利用可能人数（${a.seats}人）を超えます。残りは${Math.max(0, a.seats - a.users.length)}席です`);
+      for (const u of missing) a.users.push({ userId: u.id, projectId: a.scopeProjectId });
+      return { status: 200, json: { added: missing.length, total: a.users.length, seatsRemaining: a.seats != null ? a.seats - a.users.length : null } };
+    }
+    if ((m = p.match(/^\/assets\/([^/]+)\/buyer$/)) && method === "PATCH") {
+      if (!isAdmin) return forbidden();
+      const a = assets.find((x) => x.id === m![1]);
+      if (!a) return err(404, "NOT_FOUND", "見つかりません");
+      const why = String(b.note ?? "").trim();
+      if (!why) return invalid("変更の理由を入力してください");
+      const before = a.purchaserId ? userName(a.purchaserId) : a.legacyBuyerName ? `${a.legacyBuyerName}（未紐付け）` : "（未設定）";
+      if (typeof b.buyerUserId === "string") {
+        if (b.buyerUserId === "") { if (a.requestId) return invalid("このデータはアカウントを外せません（購入者は必ずメンバーです）。別のメンバーを選んでください"); a.purchaserId = ""; a.legacyBuyerName = String(b.buyerName ?? "").trim(); }
+        else a.purchaserId = b.buyerUserId;
+        note(a, userName(me), "buyer", before, a.purchaserId ? userName(a.purchaserId) : `${a.legacyBuyerName}（未紐付け）`, why);
+      }
+      if (typeof b.managerUserId === "string") { const prev = a.managerId ? userName(a.managerId) : "（未設定）"; a.managerId = b.managerUserId; note(a, userName(me), "manager", prev, a.managerId ? userName(a.managerId) : "（未設定）", why); }
+      return { status: 200, json: { buyer: person(a.purchaserId, a.legacyBuyerName), manager: person(a.managerId) } };
     }
 
     let r: ReturnType<ExpenseHooks["find"]>;
@@ -209,7 +258,7 @@ export function createAssetsMock(db: Db, h: ExpenseHooks) {
       const input = { name: r.title, kind: "other", licenseType: "unknown", ...b };
       const e = checkAsset(input);
       if (e) return invalid(e);
-      const a: Asset = { id: `as-${++assetSeq}`, ...fromBody(input), purchaserId: r.requesterId, requestId: r.id, users: [] };
+      const a: Asset = { id: `as-${++assetSeq}`, ...fromBody(input), purchaserId: r.requesterId, requestId: r.id, users: [], usageScope: "unconfirmed", scopeProjectId: "", managerId: "", legacyBuyerName: "", history: [] };
       assets.push(a);
       assetByReq.set(r.id, a.id);
       classes.set(r.id, "digital_asset");

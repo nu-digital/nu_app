@@ -264,6 +264,7 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PUT | `/expense/years/{id}/budget` | Admin | 年度の使用可能額とカテゴリ別予算枠の設定 |
 | POST | `/expense/projects` | Member | 作品・イベントの登録（支出の紐付け先） |
 | PATCH | `/expense/projects/{id}` | Admin | 作品・イベントの編集・状態変更 |
+| GET | `/expense/projects/{id}` | Member | 作品・イベントの詳細: 紐付いた記事・作品（下書きを含む。内部の情報）・制作メンバー・使っているアセット・購入した物品。**`spending`・`requests`（金額・購入申請）は管理者と関係者（登録者・記事/作品の作成者/共同編集者/制作メンバー・アセットの利用者）だけ**（`canSeeSpending`）。公開サイトには一切出ない |
 | POST | `/expense/rules` | Admin | 会計規則の追加 |
 | PATCH | `/expense/rules/{id}` | Admin | 会計規則の編集・無効化 |
 | GET | `/expense/requests` | Member（自分の申請）／Admin（`scope=all`で全件） | 支出申請の一覧 |
@@ -287,11 +288,14 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | POST | `/expense/requests/{id}/classify` | Admin | 購入品の分類（inventory／digital_asset／expense_only）と、登録の準備（`plan`）を決める。承認時の「物品管理に追加しますか？」 |
 | POST | `/expense/requests/{id}/register-inventory` | Admin | 受領を確認して物品管理に登録（新規作成／既存の物品へ数量を追加。二重登録なし） |
 | POST | `/expense/requests/{id}/register-asset` | Admin | 購入申請からデジタルアセットとして登録（二重登録なし） |
-| GET | `/assets` | Member | デジタルアセット・ソフトウェア・ライセンスの一覧（秘密は保存・表示しない） |
-| POST | `/assets` | Admin | デジタルアセットの登録（申請と関係なく） |
+| GET | `/assets` | Member | デジタルアセット・ソフトウェア・ライセンスの一覧（秘密は保存・表示しない）。カード用に`usageScope`・`seatsRemaining`・`buyer`・`manager`（アイコン・名前）・`members`（先頭6人）・`projects`を含む |
+| POST | `/assets` | Admin | デジタルアセットの登録（申請と関係なく）。`usageScope`（`unconfirmed`既定／`org_shared`／`seat_limited`（seats必須）／`named_members`／`project_only`（`scopeProjectId`必須））を指定できる |
 | GET | `/assets/{id}` | Member | デジタルアセットの詳細（利用者・使っている制作） |
 | PATCH | `/assets/{id}` | Admin | デジタルアセットの編集 |
 | PUT | `/assets/{id}/users` | Admin | 利用者と使っている制作（作品・イベント）の設定。利用可能人数を超えると422 |
+| POST | `/assets/{id}/assign-members` | Admin | `{all:true}`（有効なメンバー全員）または`{userIds:[…]}`を**追加で**一括割り当て（外さない・二度目は追加なし）。利用形態が`unconfirmed`なら409 `LICENSE_UNCONFIRMED`、席数を超えるなら422 `SEATS_EXCEEDED`（何も変えない）。作品限定は対象の作品に紐付く |
+| PATCH | `/assets/{id}/buyer` | Admin | `{buyerUserId?,buyerName?,managerUserId?,note}`。購入者・管理担当者の変更（指定した項目だけ。`""`で解除。**理由`note`必須**・変更なしは409）。申請に紐付くアセットは申請と同じ変更を行う。履歴は`asset_change_history`（追記のみ）。`buyerUserId:""`（アカウントを外し台帳の表記にする）は、申請に紐付かないアセットと既存台帳から取り込んだ申請だけ |
+| PATCH | `/expense/requests/{id}/buyer` | Admin | 同上（実際の購入者`requester_id`と現在の管理担当者`manager_id`。`expense_history`に`change_buyer`、紐付くアセットにも反映、承認以降は台帳へ再同期） |
 | POST | `/expense/years/{id}/transfers` | Admin | 予算振替（カテゴリ間で予算を移す。上限は当初予算の30%を暫定。超える場合は確認つき。履歴に残る） |
 | GET | `/expense/years/{id}/transfers` | Admin | 予算振替の履歴 |
 | POST | `/expense/requests/{id}/paper-receipt` | 申請者本人 | 紙の領収書を管理者に直接渡す、と申告する（購入報告後） |

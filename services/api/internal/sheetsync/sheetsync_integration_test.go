@@ -42,6 +42,16 @@ func (f *fakeSheet) Read(_ context.Context, a1 string) ([][]string, error) {
 		}
 		return out, nil
 	}
+	if strings.HasSuffix(a1, "!A1:N") { // 表全体（定期チェックの手編集の検知）
+		for _, r := range f.rows {
+			var line []string
+			for _, v := range r {
+				line = append(line, fmt.Sprint(v))
+			}
+			out = append(out, line)
+		}
+		return out, nil
+	}
 	var n int
 	_, _ = fmt.Sscanf(a1[strings.Index(a1, "!A")+2:], "%d", &n)
 	if n < 1 || n > len(f.rows) {
@@ -302,4 +312,47 @@ func (failingSheet) Read(context.Context, string) ([][]string, error) { return n
 func (failingSheet) Update(context.Context, string, []any) error      { return fmt.Errorf("boom") }
 func (failingSheet) Append(context.Context, string, []any) (string, error) {
 	return "", fmt.Errorf("boom")
+}
+
+// 台帳の手編集・行の削除・申請IDの重複を、読み取りだけで検出する（書き込まない）。
+func TestDetectDriftReadOnly(t *testing.T) {
+	pool, id := setup(t)
+	sh := newFakeSheet()
+	s := newSyncer(pool, sh, sheetsync.ModeOn)
+	enqueue(t, pool, id)
+	s.run()
+	ctx := context.Background()
+	drift := func() []sheetsync.DriftIssue {
+		d, err := sheetsync.DetectDrift(ctx, pool, sh, "SHEET1", "支出管理")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	writes := sh.writes
+	if d := drift(); len(d) != 0 {
+		t.Fatalf("変更なしなのに検出: %v", d)
+	}
+	sh.edit(2, 7, 9999.0) // 人が総額を書き換えた
+	if d := drift(); len(d) != 1 || d[0].Kind != "sheet_manual_edit" || strings.Contains(d[0].Detail, "9999") {
+		t.Fatalf("手編集: %v", d)
+	}
+	// 申請IDの重複
+	sh.rows = append(sh.rows, append([]any{}, sh.rows[1]...))
+	if d := drift(); len(d) != 1 || d[0].Kind != "sheet_row_duplicate" {
+		t.Fatalf("重複: %v", d)
+	}
+	// 行が消された
+	sh.rows = sh.rows[:1]
+	if d := drift(); len(d) != 1 || d[0].Kind != "sheet_row_missing" {
+		t.Fatalf("欠落: %v", d)
+	}
+	if sh.writes != writes {
+		t.Errorf("検出が台帳に書き込んだ: %d → %d", writes, sh.writes)
+	}
+	// 競合として止まっているものは、別の問題（sync_stuck）として扱うので数えない
+	pool.Exec(ctx, `INSERT INTO sheet_sync_jobs (request_id, version, status) VALUES ($1, 1, 'conflict') ON CONFLICT (request_id) DO UPDATE SET status='conflict'`, id)
+	if d := drift(); len(d) != 0 {
+		t.Errorf("競合中のものを数えた: %v", d)
+	}
 }

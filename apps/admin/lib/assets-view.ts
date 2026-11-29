@@ -4,16 +4,29 @@ import type { ExpenseRequest, Tone } from "./expense-view";
 
 export type AssetKind = "asset" | "software" | "subscription" | "other";
 export type LicenseType = "perpetual" | "subscription" | "personal" | "team" | "seat" | "unknown";
-export type AssetUser = { userId: string; displayName: string; projectId: string; projectName: string };
+export type AssetUser = { userId: string; displayName: string; avatarMediaId?: string; projectId: string; projectName: string };
+/** 購入者・管理担当者の表示用（アカウントに紐付いていない購入者は linked=false で、台帳の表記だけを持つ） */
+export type PersonRef = { userId: string; displayName: string; avatarMediaId: string; linked: boolean };
+/** 利用形態（ライセンス条件に応じて管理者が設定。購入元だけで全員が使えるとは判断しない） */
+export type UsageScope = "unconfirmed" | "org_shared" | "seat_limited" | "named_members" | "project_only";
+export type AssetHistoryItem = { at: string; actorName: string; field: "buyer" | "manager" | "usage_scope" | "scope_project" | "seats"; before: string; after: string; note: string };
 export type Asset = {
   id: string; name: string; kind: AssetKind; vendor: string; url: string; licenseType: LicenseType; seats: number | null; purchasedOn: string | null;
   priceYen: number | null; expiresOn: string | null; autoRenew: boolean | null; purchaser: string; requestId: string; note: string; userCount: number; users?: AssetUser[];
   /** 画像と補完の状態（APIが返すときだけ。identified=確認済み／provisional=暫定／空=未補完） */
   imageMediaId?: string; imageSourceUrl?: string; imageNote?: string; enrichmentStatus?: string;
+  usageScope?: UsageScope; scopeProjectId?: string; scopeProjectName?: string;
+  /** seats があるときの残り席数（seats − 割り当て人数） */
+  seatsRemaining?: number | null;
+  buyer?: PersonRef | null; manager?: PersonRef | null;
+  /** 一覧のカード用: 利用できるメンバー（先頭から）と、使っている作品・イベント名 */
+  members?: AssetUser[]; projects?: string[];
+  history?: AssetHistoryItem[];
 };
 export type AssetInput = {
   name: string; kind: AssetKind; vendor: string; url: string; licenseType: LicenseType; seats: number | null; purchasedOn: string; priceYen: number | null;
   expiresOn: string; autoRenew: boolean | null; note: string;
+  usageScope?: UsageScope; scopeProjectId?: string;
 };
 
 export const ASSET_KINDS: { value: AssetKind; label: string }[] = [
@@ -139,4 +152,63 @@ export function assistErrorText(e: unknown): { text: string; disabled: boolean }
   if (x.status === 429) return { text: "AI補助の利用が多すぎます。少し待つか、手入力で進めてください。", disabled: false };
   if (x.code === "NOT_EDITABLE") return { text: "申請したあとは、内容を直せません。", disabled: false };
   return { text: x.message || "AI補助を使えませんでした。手入力で進めてください。", disabled: false };
+}
+
+export const USAGE_SCOPES: { value: UsageScope; label: string; hint: string }[] = [
+  { value: "unconfirmed", label: "未確認", hint: "ライセンス条件をまだ確認していません。確認できるまで、一括の割り当てはできません。" },
+  { value: "org_shared", label: "団体内で共有", hint: "団体の対象メンバーで共有できます。一括で割り当てられます。" },
+  { value: "seat_limited", label: "人数（席）に上限あり", hint: "利用可能人数までしか使えません。残りの席数を管理します。" },
+  { value: "named_members", label: "特定のメンバーのみ", hint: "指定したメンバーだけが使えます。" },
+  { value: "project_only", label: "特定の作品・イベントに限定", hint: "対象の作品・イベントでの利用に限られます。" },
+];
+export const usageScopeLabel = (v: string | undefined) => USAGE_SCOPES.find((x) => x.value === (v ?? "unconfirmed"))?.label ?? "未確認";
+
+/** 利用形態の札の色（未確認は注意） */
+export function usageScopeTone(v: string | undefined): Tone {
+  switch (v ?? "unconfirmed") {
+    case "unconfirmed": return "warning";
+    case "org_shared": return "success";
+    default: return "info";
+  }
+}
+
+/** 残り席数の表示（seats が無ければ空）。0以下は注意として扱う */
+export function seatsText(a: Pick<Asset, "seats" | "seatsRemaining" | "userCount">): { text: string; full: boolean } | null {
+  if (!a.seats) return null;
+  const left = a.seatsRemaining ?? a.seats - a.userCount;
+  return { text: `${a.userCount}/${a.seats}席（残り${Math.max(0, left)}）`, full: left <= 0 };
+}
+
+/** 購入元の見た目（名前・URLから判定。視覚的に分かるように色つきの札にする）。該当しなければ購入元の文字だけ。 */
+export type Brand = { key: string; label: string; color: string };
+const BRANDS: { key: string; label: string; color: string; re: RegExp }[] = [
+  { key: "unity", label: "Unity Asset Store", color: "#222c37", re: /unity|assetstore\.unity/i },
+  { key: "booth", label: "BOOTH", color: "#fc4d50", re: /booth/i },
+  { key: "adobe", label: "Adobe", color: "#eb1000", re: /adobe/i },
+  { key: "clip", label: "CLIP STUDIO", color: "#3a6fd8", re: /clip\s*studio|celsys|クリップスタジオ/i },
+  { key: "steam", label: "Steam", color: "#1b2838", re: /steam/i },
+  { key: "epic", label: "Epic / Fab", color: "#2a2a2a", re: /epic|fab\.com|unreal/i },
+  { key: "github", label: "GitHub", color: "#24292f", re: /github/i },
+  { key: "google", label: "Google", color: "#4285f4", re: /google/i },
+  { key: "amazon", label: "Amazon", color: "#ff9900", re: /amazon/i },
+];
+export function vendorBrand(vendor: string, url = ""): Brand | null {
+  const hay = `${vendor} ${url}`;
+  const b = BRANDS.find((x) => x.re.test(hay));
+  if (b) return { key: b.key, label: b.label, color: b.color };
+  return vendor.trim() ? { key: "other", label: vendor.trim(), color: "#6b7280" } : null;
+}
+
+/** 一覧の絞り込み（検索語・種類・利用形態・期限） */
+export type AssetFilter = { q: string; kind: "" | AssetKind; scope: "" | UsageScope; expiring: boolean };
+export const EMPTY_ASSET_FILTER: AssetFilter = { q: "", kind: "", scope: "", expiring: false };
+export function filterAssets(items: Asset[], f: AssetFilter, now: Date = new Date()): Asset[] {
+  const q = f.q.trim().toLowerCase();
+  return items.filter((a) => {
+    if (f.kind && a.kind !== f.kind) return false;
+    if (f.scope && (a.usageScope ?? "unconfirmed") !== f.scope) return false;
+    if (f.expiring) { const e = expiryState(a.expiresOn, now); if (e.key !== "soon" && e.key !== "expired") return false; }
+    if (!q) return true;
+    return [a.name, a.vendor, a.purchaser, a.note, ...(a.projects ?? []), ...(a.members ?? []).map((m) => m.displayName)].some((t) => (t ?? "").toLowerCase().includes(q));
+  });
 }

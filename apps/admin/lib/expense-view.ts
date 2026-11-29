@@ -18,7 +18,9 @@ export type HistoryEntry = { at: string; actorName: string; action: string; from
 
 /** 領収書（API: GET /expense/requests/{id}/receipts）。差し替え前は superseded で残る。 */
 export type Receipt = { id: string; seq: number; originalName: string; mime: string; sizeBytes: number; status: "submitted" | "verified" | "rejected" | "superseded"; uploadedAt: string; decidedAt: string | null; note: string };
-export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[] };
+export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[]; buyer?: PersonRefLite | null; manager?: PersonRefLite | null };
+/** 購入者・管理担当者の表示用（assets-view の PersonRef と同じ形） */
+export type PersonRefLite = { userId: string; displayName: string; avatarMediaId: string; linked: boolean };
 
 export type Rule = { id: string; name: string; description: string; kind: "confirm" | "ai_hint" | "info"; keywords: string[]; active?: boolean };
 export type Project = { id: string; name: string; kind: "work" | "event" | "other"; status: "planning" | "active" | "done" };
@@ -136,6 +138,7 @@ export function historyLabel(h: { action: string; toStatus: string }): string {
   const A: Record<string, string> = {
     create: "下書きを作成", update: "内容を修正", legacy_import: "既存の台帳から取り込み", receipt_submitted: "領収書を提出", receipt_replaced: "領収書を差し替え",
     receipt_verified: "領収書を確認", receipt_rejected: "領収書を差し戻し",
+    change_buyer: "購入者・管理担当者を変更", link_buyer: "購入者を紐付け", unlink_buyer: "購入者の紐付けを解除",
   };
   if (h.action !== "transition") return A[h.action] ?? "更新";
   const T: Record<string, string> = { submitted: "申請", approved: "承認", returned: "差し戻し", rejected: "却下", purchased: "購入を報告", settled: "精算", cancelled: "取り消し" };
@@ -252,3 +255,22 @@ export const SYNC_STUCK: Record<string, { label: string; tone: Tone; help: strin
 export const syncStuckView = (s: string) => SYNC_STUCK[s] ?? SYNC_STUCK.pending;
 export const SYNC_ACTIONS: Record<string, string> = { upsert: "反映", update: "更新", insert: "追加", skip: "変更なし", conflict: "競合で停止", error: "失敗", dry_run: "試験運転", retry: "再試行" };
 export const syncActionLabel = (a: string) => SYNC_ACTIONS[a] ?? a;
+
+/** 作品・イベントの詳細（GET /expense/projects/{id}）。spending・requests は管理者と関係者だけ（canSeeSpending=false のときは無い）。 */
+export type ProjectDetail = {
+  id: string; name: string; kind: Project["kind"]; status: Project["status"]; note: string; contentId: string; startsOn: string | null; endsOn: string | null;
+  canSeeSpending: boolean; createdBy: PersonRefLite | null;
+  content?: { id: string; title: string; type: "article" | "project"; section: string; isPublished: boolean; hasUnpublishedChanges: boolean };
+  members: { userId: string; displayName: string; avatarMediaId: string; role: string }[];
+  assets: { id: string; name: string; vendor: string; url: string; usageScope: string; userCount: number }[];
+  items: { id: string; name: string; quantity: number }[];
+  spending?: { pendingOrApprovedYen: number; purchasedYen: number; settledYen: number; unsettledYen: number };
+  requests?: { id: string; number: string; title: string; status: ExpenseStatus; amountYen: number; actual: boolean; buyer: PersonRefLite | null; itemId: string; itemName: string; assetId: string; assetName: string }[];
+};
+
+/** 記事・作品の下書きを同時に作るときの、URL用の名前の初期値（日付＋乱数。公開時のURLになり作成後は変えられないので、画面で直せる）。 */
+export function suggestSlug(kind: "work" | "event" | "other", now: Date = new Date(), rand: () => number = Math.random): string {
+  const d = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const r = Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
+  return `${kind === "event" ? "event" : "work"}-${d}-${r}`;
+}

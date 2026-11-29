@@ -474,10 +474,28 @@ func (s *server) getItem(w http.ResponseWriter, r *http.Request) {
 		}
 		lv = append(lv, outstandingLoanView{ID: l.ID.String(), BorrowerDisplayName: l.BorrowerDisplayName, Quantity: l.Outstanding, BorrowedAt: l.BorrowedAt.Time, ElapsedDays: elapsedDays(l.BorrowedAt.Time, now), Mine: mine})
 	}
+	// 購入者・管理担当者（購入申請から登録した物品のみ。アイコン・名前で表示する）
+	var buyer, manager *personRef
+	var reqBuyer, reqManager, reqID pgtype.UUID
+	var legacy pgtype.Text
+	if err := s.Pool.QueryRow(r.Context(), `SELECT r.requester_id, r.legacy_buyer_name, r.manager_id, r.id FROM expense_inventory_links l JOIN expense_requests r ON r.id = l.request_id WHERE l.item_id = $1 ORDER BY l.registered_at LIMIT 1`, id).Scan(&reqBuyer, &legacy, &reqManager, &reqID); err == nil {
+		buyer, manager = s.buyerRef(r.Context(), reqBuyer, legacy.String), s.personByID(r.Context(), reqManager)
+	}
 	httpx.JSON(w, http.StatusOK, struct {
 		itemView
-		Images []string              `json:"images"` // 物品の画像（メディアID。先頭がメイン）
-		Units  []unitView            `json:"units"`
-		Loans  []outstandingLoanView `json:"loans"`
-	}{view, images, []unitView{}, lv})
+		Images  []string              `json:"images"` // 物品の画像（メディアID。先頭がメイン）
+		Units   []unitView            `json:"units"`
+		Loans   []outstandingLoanView `json:"loans"`
+		Buyer   *personRef            `json:"buyer"`
+		Manager *personRef            `json:"manager"`
+		// 購入申請（管理者だけに返す。購入者の変更は申請の画面で行う）
+		RequestID string `json:"requestId"`
+	}{view, images, []unitView{}, lv, buyer, manager, reqIDFor(isAdminRoles(a), reqID)})
+}
+
+func reqIDFor(admin bool, id pgtype.UUID) string {
+	if !admin {
+		return ""
+	}
+	return uuidStr(id)
 }

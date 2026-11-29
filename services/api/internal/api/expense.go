@@ -438,6 +438,15 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
 		s.writeTxErr(w, r, err)
 		return
 	}
+	if content.Valid && !isAdminRoles(a) {
+		// 記事・作品への紐付けは、自分が作成者・共同編集者のものだけ（他人の下書きに勝手に紐付けない）
+		var mine bool
+		_ = s.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM contents c WHERE c.id = $1 AND (c.creator_user_id = $2 OR EXISTS (SELECT 1 FROM content_collaborators cc WHERE cc.content_id = c.id AND cc.user_id = $2)))`, content, a.Identity.UserID).Scan(&mine)
+		if !mine {
+			s.writeTxErr(w, r, invalid("紐付けられるのは、自分が作成者・共同編集者の記事・作品だけです"))
+			return
+		}
+	}
 	p, err := store.New(s.Pool).CreateProject(r.Context(), store.CreateProjectParams{Name: name, Kind: in.Kind, Status: in.Status, ContentID: content, StartsOn: st, EndsOn: en, Note: note, CreatedBy: a.Identity.UserID})
 	if err != nil {
 		s.writeTxErr(w, r, invalid("作品の紐付けが正しくありません"))
@@ -454,9 +463,42 @@ func (s *server) updateProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in projectInput
-	if !decodeJSON(w, r, &in) {
+	// 送らなかった項目は変えない（記事・作品への紐付け・日付・メモが、名前の変更で消えないように）
+	var patch struct {
+		Name      *string `json:"name"`
+		Kind      *string `json:"kind"`
+		Status    *string `json:"status"`
+		ContentID *string `json:"contentId"`
+		StartsOn  *string `json:"startsOn"`
+		EndsOn    *string `json:"endsOn"`
+		Note      *string `json:"note"`
+	}
+	if !decodeJSON(w, r, &patch) {
 		return
+	}
+	cur, err := store.New(s.Pool).GetProject(r.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "見つかりません")
+		return
+	}
+	if err != nil {
+		s.internal(w, r)
+		return
+	}
+	in := projectInput{Name: cur.Name, Kind: cur.Kind, Status: cur.Status, ContentID: uuidStr(cur.ContentID), Note: cur.Note}
+	if d := dateStr(cur.StartsOn); d != nil {
+		in.StartsOn = *d
+	}
+	if d := dateStr(cur.EndsOn); d != nil {
+		in.EndsOn = *d
+	}
+	for _, f := range []struct {
+		dst *string
+		src *string
+	}{{&in.Name, patch.Name}, {&in.Kind, patch.Kind}, {&in.Status, patch.Status}, {&in.ContentID, patch.ContentID}, {&in.StartsOn, patch.StartsOn}, {&in.EndsOn, patch.EndsOn}, {&in.Note, patch.Note}} {
+		if f.src != nil {
+			*f.dst = *f.src
+		}
 	}
 	name, note, content, st, en, err := checkProject(in)
 	if err != nil {
@@ -753,7 +795,8 @@ func (s *server) getExpenseRequest(w http.ResponseWriter, r *http.Request) {
 		hs = append(hs, hv{h.At.Time, h.ActorName, h.Action, h.FromStatus.String, h.ToStatus.String, json.RawMessage(h.Diff), h.Note})
 	}
 	act := expense.Actor{IsRequester: row.RequesterID == a.Identity.UserID, IsAdmin: isAdminRoles(a)}
-	res := map[string]any{"request": toRequestView(row, "", act), "history": hs}
+	res := map[string]any{"request": toRequestView(row, "", act), "history": hs,
+		"buyer": s.buyerRef(r.Context(), row.RequesterID, row.LegacyBuyerName.String), "manager": s.personByID(r.Context(), row.ManagerID)}
 	if isAdminRoles(a) {
 		res["classification"] = s.classificationInfo(r.Context(), q, row) // 分類の提案・登録の準備・重複の候補（管理者のみ）
 	}

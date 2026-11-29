@@ -44,3 +44,17 @@ export function AvatarStack({ people, max = 4, size = 28, label = "関わって�
     </details>
   );
 }
+
+/** メンバーをアイコン＋名前で表示する（購入者・管理担当者など）。アカウント未紐付けの購入者は、台帳の表記を「未紐付け」付きで出す。 */
+export function PersonChip({ name, mediaId, linked = true, size = 24, role }: { name: string; mediaId?: string | null; linked?: boolean; size?: number; role?: string }) {
+  return (
+    <span className="person-chip" data-linked={linked ? "true" : "false"}>
+      <Avatar name={name} mediaId={linked ? mediaId : null} size={size} />
+      <span className="person-chip-text">
+        {role && <span className="person-chip-role">{role}</span>}
+        <span className="person-chip-name">{name}</span>
+        {!linked && <span className="person-chip-unlinked">未紐付け</span>}
+      </span>
+    </span>
+  );
+}

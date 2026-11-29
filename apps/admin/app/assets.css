@@ -34,3 +34,34 @@
 .chg::after { content: "ぬるが変更しました"; font-size: 12px; font-weight: 700; color: #1b5a8a; }
 .expense-with-assist { display: grid; gap: var(--space-5); }
 @media (min-width: 1000px) { .expense-with-assist { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } .expense-with-assist .assist-side { position: sticky; top: var(--space-4); } }
+
+/* アセットのカード一覧（物品一覧と同じ .grid / .item-card / .toolbar / .chips を使う） */
+.asset-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.asset-grid .item-card .thumb { aspect-ratio: 16 / 9; position: relative; }
+.asset-grid .item-card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.asset-grid .thumb-asset-empty { font-size: 2rem; font-weight: 700; color: var(--color-muted); }
+.asset-grid .thumb-vendor { position: absolute; left: var(--space-2); top: var(--space-2); place-self: start start; max-width: 60%; }
+.asset-grid .thumb-expiry { position: absolute; right: var(--space-2); bottom: var(--space-2); place-self: end end; max-width: 70%; }
+.asset-grid > li { display: flex; flex-direction: column; position: relative; }
+.asset-grid > li > .item-card { height: auto; flex: 1 1 auto; }
+.asset-card-meta { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-1) 0; }
+.asset-card-people { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding-bottom: var(--space-2); min-height: 36px; }
+.asset-card-projects { margin: 0; font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
+.vendor-badge { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--space-2); min-height: 22px; border-radius: 4px; background: var(--color-bg); color: var(--color-ink); font-size: 12px; font-weight: 700; line-height: 22px; box-shadow: 0 0 0 1px var(--color-border); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vendor-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--vendor-color, #6b7280); flex: none; }
+.person-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.person-chip-text { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); min-width: 0; font-size: 13px; }
+.person-chip-role { font-size: 11px; color: var(--color-muted); }
+.person-chip-name { font-weight: 700; overflow-wrap: anywhere; }
+.person-chip-unlinked { font-size: 11px; color: var(--color-warning-ink, #8a5a00); background: var(--color-warning-bg, #fdf3e0); border-radius: 4px; padding: 0 4px; }
+.seat-line { font-size: 12px; color: var(--color-muted); }
+.seat-line[data-full="true"] { color: var(--color-danger, #c0392b); font-weight: 700; }
+.scope-help { margin: 0 0 var(--space-3); }
+.history-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.history-list li { font-size: 13px; padding: var(--space-2) var(--space-3); background: var(--color-surface); border-radius: var(--radius); }
+@media (max-width: 480px) { .asset-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  /* スマホ: 絞り込みのチップは横に流して、縦の場所を取らない */
+  .assets-page .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: thin; }
+  .assets-page .chips .chip { flex: none; }
+}

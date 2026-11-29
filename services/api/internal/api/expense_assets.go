@@ -327,6 +327,9 @@ type assetInput struct {
 	AutoRenew   *bool  `json:"autoRenew"`
 	Note        string `json:"note"`
 	Received    bool   `json:"received"` // 申請からの登録のとき: 購入・受領を確認した
+	// 利用形態（空＝変えない。作成時は未確認）。project_only のときは scopeProjectId が必須
+	UsageScope     string `json:"usageScope"`
+	ScopeProjectID string `json:"scopeProjectId"`
 }
 
 type checkedAsset struct {
@@ -415,13 +418,34 @@ type assetView struct {
 	EnrichmentStatus string   `json:"enrichmentStatus"` // identified＝確認済み／provisional＝暫定／空＝未補完
 	UserCount        int      `json:"userCount"`
 	Users            []assetU `json:"users,omitempty"`
+	// ライセンスの利用形態（ライセンス条件に応じて管理者が設定。未設定は unconfirmed＝未確認）
+	UsageScope       string     `json:"usageScope"`
+	ScopeProjectID   string     `json:"scopeProjectId"`
+	ScopeProjectName string     `json:"scopeProjectName"`
+	SeatsRemaining   *int       `json:"seatsRemaining"` // seats があるとき、残りの席数（seats − 割り当て人数）
+	Buyer            *personRef `json:"buyer"`          // 実際の購入者（アイコン・名前。未紐付けは台帳の表記）
+	Manager          *personRef `json:"manager"`        // 現在の管理担当者
+	// 一覧のカード用: 利用できるメンバー（先頭から）と、使っている作品・イベント名
+	Members  []assetU `json:"members,omitempty"`
+	Projects []string `json:"projects,omitempty"`
+	History  []assetH `json:"history,omitempty"` // 購入者・管理担当者・利用形態の変更履歴（管理者のみ）
+}
+
+type assetH struct {
+	At     time.Time `json:"at"`
+	Actor  string    `json:"actorName"`
+	Field  string    `json:"field"`
+	Before string    `json:"before"`
+	After  string    `json:"after"`
+	Note   string    `json:"note"`
 }
 
 type assetU struct {
-	UserID      string `json:"userId"`
-	DisplayName string `json:"displayName"`
-	ProjectID   string `json:"projectId"`
-	ProjectName string `json:"projectName"`
+	UserID        string `json:"userId"`
+	DisplayName   string `json:"displayName"`
+	AvatarMediaID string `json:"avatarMediaId"`
+	ProjectID     string `json:"projectId"`
+	ProjectName   string `json:"projectName"`
 }
 
 func dateStr(d pgtype.Date) *string {
@@ -435,10 +459,13 @@ func dateStr(d pgtype.Date) *string {
 func assetFrom(a store.DigitalAsset, purchaser string, n int) assetView {
 	v := assetView{ID: a.ID.String(), Name: a.Name, Kind: a.Kind, Vendor: a.Vendor, URL: a.Url, LicenseType: a.LicenseType, PurchasedOn: dateStr(a.PurchasedOn), ExpiresOn: dateStr(a.ExpiresOn),
 		Purchaser: purchaser, RequestID: uuidStr(a.RequestID), Note: a.Note, UserCount: n,
-		ImageMediaID: uuidStr(a.ImageMediaID), ImageSourceURL: a.ImageSourceUrl.String, ImageNote: a.ImageNote.String, EnrichmentStatus: a.EnrichmentStatus.String}
+		ImageMediaID: uuidStr(a.ImageMediaID), ImageSourceURL: a.ImageSourceUrl.String, ImageNote: a.ImageNote.String, EnrichmentStatus: a.EnrichmentStatus.String,
+		UsageScope: a.UsageScope, ScopeProjectID: uuidStr(a.ScopeProjectID)}
 	if a.Seats.Valid {
 		x := a.Seats.Int32
 		v.Seats = &x
+		left := int(x) - n
+		v.SeatsRemaining = &left
 	}
 	if a.PriceYen.Valid {
 		x := a.PriceYen.Int64
@@ -465,13 +492,51 @@ func (s *server) listAssets(w http.ResponseWriter, r *http.Request) {
 	for _, x := range rows {
 		items = append(items, assetFrom(store.DigitalAsset{ID: x.ID, Name: x.Name, Kind: x.Kind, Vendor: x.Vendor, Url: x.Url, LicenseType: x.LicenseType, Seats: x.Seats, PurchasedOn: x.PurchasedOn, PriceYen: x.PriceYen,
 			ExpiresOn: x.ExpiresOn, AutoRenew: x.AutoRenew, PurchasedBy: x.PurchasedBy, RequestID: x.RequestID, Note: x.Note,
-			ImageMediaID: x.ImageMediaID, ImageSourceUrl: x.ImageSourceUrl, ImageNote: x.ImageNote, EnrichmentStatus: x.EnrichmentStatus}, x.PurchaserName, int(x.UserCount)))
+			ImageMediaID: x.ImageMediaID, ImageSourceUrl: x.ImageSourceUrl, ImageNote: x.ImageNote, EnrichmentStatus: x.EnrichmentStatus,
+			UsageScope: x.UsageScope, ScopeProjectID: x.ScopeProjectID, ManagerID: x.ManagerID, LegacyBuyerName: x.LegacyBuyerName}, x.PurchaserName, int(x.UserCount)))
+		v := &items[len(items)-1]
+		v.ScopeProjectName = x.ScopeProjectName
+		if x.PurchasedBy.Valid {
+			v.Buyer = &personRef{UserID: x.PurchasedBy.String(), DisplayName: x.PurchaserName, AvatarMediaID: uuidStr(x.PurchaserAvatar), Linked: true}
+		} else if x.LegacyBuyerName.Valid && x.LegacyBuyerName.String != "" {
+			v.Buyer = &personRef{DisplayName: x.LegacyBuyerName.String}
+		}
+		if x.ManagerID.Valid {
+			v.Manager = &personRef{UserID: x.ManagerID.String(), DisplayName: x.ManagerName, AvatarMediaID: uuidStr(x.ManagerAvatar), Linked: true}
+		}
+	}
+	// カード用: 利用できるメンバー（先頭6人）と使っている作品・イベント名
+	if us, err := store.New(s.Pool).ListAllAssetUsers(r.Context()); err == nil {
+		byAsset := map[string]*assetView{}
+		for i := range items {
+			byAsset[items[i].ID] = &items[i]
+		}
+		seenProj := map[string]map[string]bool{}
+		for _, u := range us {
+			v := byAsset[u.AssetID.String()]
+			if v == nil {
+				continue
+			}
+			if len(v.Members) < 6 {
+				v.Members = append(v.Members, assetU{UserID: u.UserID.String(), DisplayName: u.DisplayName, AvatarMediaID: uuidStr(u.AvatarMediaID)})
+			}
+			if u.ProjectName != "" {
+				if seenProj[v.ID] == nil {
+					seenProj[v.ID] = map[string]bool{}
+				}
+				if !seenProj[v.ID][u.ProjectName] {
+					seenProj[v.ID][u.ProjectName] = true
+					v.Projects = append(v.Projects, u.ProjectName)
+				}
+			}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *server) getAsset(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.authorize(w, r, "assets.get", authz.Resource{}); !ok {
+	au, ok := s.authorize(w, r, "assets.get", authz.Resource{})
+	if !ok {
 		return
 	}
 	id, ok := parseItemID(w, r)
@@ -489,11 +554,29 @@ func (s *server) getAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := assetFrom(a, s.displayName(r.Context(), q, a.PurchasedBy), 0)
-	us, _ := q.ListAssetUsers(r.Context(), id)
+	us, _ := q.ListAllAssetUsers(r.Context())
 	for _, u := range us {
-		v.Users = append(v.Users, assetU{UserID: u.UserID.String(), DisplayName: u.DisplayName, ProjectID: uuidStr(u.ProjectID), ProjectName: u.ProjectName})
+		if u.AssetID != id {
+			continue
+		}
+		v.Users = append(v.Users, assetU{UserID: u.UserID.String(), DisplayName: u.DisplayName, AvatarMediaID: uuidStr(u.AvatarMediaID), ProjectID: uuidStr(u.ProjectID), ProjectName: u.ProjectName})
 	}
 	v.UserCount = len(v.Users)
+	if a.Seats.Valid {
+		left := int(a.Seats.Int32) - v.UserCount
+		v.SeatsRemaining = &left
+	}
+	v.Buyer = s.buyerRef(r.Context(), a.PurchasedBy, a.LegacyBuyerName.String)
+	v.Manager = s.personByID(r.Context(), a.ManagerID)
+	if a.ScopeProjectID.Valid {
+		v.ScopeProjectName, _ = s.projectName(r.Context(), a.ScopeProjectID)
+	}
+	if isAdminRoles(au) {
+		hs, _ := q.ListAssetHistory(r.Context(), id)
+		for _, h := range hs {
+			v.History = append(v.History, assetH{At: h.At.Time, Actor: h.ActorName, Field: h.Field, Before: h.Before, After: h.After, Note: h.Note})
+		}
+	}
 	httpx.JSON(w, http.StatusOK, v)
 }
 
@@ -508,6 +591,10 @@ func (s *server) createAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := checkAsset(in)
+	scope, scopeProject, scopeSet, serr := checkScope(in)
+	if err == nil {
+		err = serr
+	}
 	if err != nil {
 		s.writeTxErr(w, r, err)
 		return
@@ -518,6 +605,12 @@ func (s *server) createAsset(w http.ResponseWriter, r *http.Request) {
 			PriceYen: c.price, ExpiresOn: c.expires, AutoRenew: c.renew, Note: c.note, CreatedBy: a.Identity.UserID})
 		if err != nil {
 			return err
+		}
+		if scopeSet {
+			if err := s.applyScope(r.Context(), q, a.Identity.UserID, out, scope, scopeProject); err != nil {
+				return err
+			}
+			out.UsageScope, out.ScopeProjectID = scope, scopeProject
 		}
 		return s.auditEvent(r.Context(), q, a.Identity.UserID, a.Identity.UserID, "assets.created", map[string]any{"assetId": out.ID.String()})
 	})
@@ -542,12 +635,23 @@ func (s *server) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := checkAsset(in)
+	scope, scopeProject, scopeSet, serr := checkScope(in)
+	if err == nil {
+		err = serr
+	}
 	if err != nil {
 		s.writeTxErr(w, r, err)
 		return
 	}
 	var out store.DigitalAsset
 	err = s.inTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
+		before, err := q.GetDigitalAsset(r.Context(), id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &errTx{http.StatusNotFound, "NOT_FOUND", "見つかりません"}
+		}
+		if err != nil {
+			return err
+		}
 		out, err = q.UpdateDigitalAsset(r.Context(), store.UpdateDigitalAssetParams{ID: id, Name: c.name, Kind: in.Kind, Vendor: c.vendor, Url: c.url, LicenseType: in.LicenseType, Seats: c.seats, PurchasedOn: c.purchased,
 			PriceYen: c.price, ExpiresOn: c.expires, AutoRenew: c.renew, Note: c.note})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -555,6 +659,19 @@ func (s *server) updateAsset(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			return err
+		}
+		if before.Seats != c.seats {
+			if err := q.InsertAssetHistory(r.Context(), store.InsertAssetHistoryParams{AssetID: id, ActorID: a.Identity.UserID, Field: "seats", Before: seatText(before.Seats), After: seatText(c.seats)}); err != nil {
+				return err
+			}
+		}
+		if scopeSet {
+			if err := s.applyScope(r.Context(), q, a.Identity.UserID, before, scope, scopeProject); err != nil {
+				return err
+			}
+			out.UsageScope, out.ScopeProjectID = scope, scopeProject
+		} else {
+			out.UsageScope, out.ScopeProjectID = before.UsageScope, before.ScopeProjectID
 		}
 		return s.auditEvent(r.Context(), q, a.Identity.UserID, a.Identity.UserID, "assets.updated", map[string]any{"assetId": id.String()})
 	})
@@ -607,6 +724,11 @@ func (s *server) setAssetUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		if as.Seats.Valid && len(ps) > int(as.Seats.Int32) {
 			return &errTx{http.StatusUnprocessableEntity, "SEATS_EXCEEDED", fmt.Sprintf("利用可能人数（%d人）を超えています。ライセンス条件を確認してください", as.Seats.Int32)}
+		}
+		if as.UsageScope == "project_only" {
+			for i := range ps {
+				ps[i].p = as.ScopeProjectID // 作品限定のアセットは、対象の作品・イベントでの利用に固定する
+			}
 		}
 		if err := q.DeleteAssetUsers(r.Context(), id); err != nil {
 			return err
@@ -708,4 +830,11 @@ func (s *server) registerAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, assetFrom(out, "", 0))
+}
+
+func seatText(x pgtype.Int4) string {
+	if !x.Valid {
+		return "（制限なし・不明）"
+	}
+	return fmt.Sprintf("%d席", x.Int32)
 }

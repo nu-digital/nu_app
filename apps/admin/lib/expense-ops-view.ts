@@ -12,6 +12,9 @@ export const INTEGRITY_KINDS: Record<string, { label: string; help: string; tone
   receipt_missing_in_drive: { label: "領収書のファイルがDriveに見つかりません", help: "Googleドライブのゴミ箱に入っていないか確認してください。見つからなければ、申請者に領収書の再提出を依頼してください。", tone: "danger", link: true },
   verified_without_receipt: { label: "確認済みなのに有効な領収書がありません", help: "領収書（電子データ・紙の受領）の記録を確認してください。必要なら申請者に再提出を依頼し、確認し直してください。", tone: "danger", link: true },
   sync_stuck: { label: "台帳の同期が止まっています", help: "「台帳の同期」の画面で、止まっている原因を確認し、シートを直してから再試行してください。", tone: "warning", link: true },
+  sheet_manual_edit: { label: "台帳の行が手で変更されています", help: "スプレッドシートの該当行が、nu_appが最後に反映した内容と違います。nu_appの内容を正とするなら、シートの行を元に戻してください（次の更新で上書きはされず、競合として止まります）。シート側を正とする場合は、nu_appの申請を同じ内容に直してください。", tone: "warning", link: true },
+  sheet_row_missing: { label: "台帳に行が見つかりません", help: "以前に書いた行が、シートから削除された（または申請IDが書き換えられた）可能性があります。シートを確認し、元に戻してください。", tone: "warning", link: true },
+  sheet_row_duplicate: { label: "台帳に同じ申請IDの行が複数あります", help: "行がコピーされた可能性があります。重複した行を削除してください（集計が二重になります）。", tone: "warning", link: true },
   receipt_pending_long: { label: "領収書が未提出のまま長くなっています", help: "申請者に領収書の提出（または紙で提出する旨の申告）を促してください。", tone: "warning", link: true },
 };
 export const integrityKind = (k: string) => INTEGRITY_KINDS[k] ?? { label: "確認が必要な項目", help: "内容（詳細）を確認してください。", tone: "neutral" as Tone, link: false };
