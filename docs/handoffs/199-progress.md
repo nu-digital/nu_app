@@ -33,3 +33,14 @@
 
 ## 検証の記録
 `scripts/test-integration.sh`（実PostgreSQL。services/api・services/agent）と全CIが各PRの最新コミットで成功。実際のGoogle・Discord・Claudeへの接続は未実施（偽物でテスト）。CIの`compose / smoke`の物品画面のe2e（貸出中の絞り込み・写真保存）が1回だけ不安定に失敗した（再実行で成功）。
+
+
+## 追記（2026-11-29 夜）: 取り込み・補完・通知・整合性まで
+
+**マージ済み（追加）**: #221（物品追加の写真フォーム・`ImageDropzone`）・#222（予算振替・ダッシュボード拡張・紙の領収書・費目を大学の区分に統一）・#224（分類の提案・物品登録・デジタルアセット）・#229・#230（画面）・#232（商品情報・画像の補完と反映・購入者の候補・購入申請の商品画像・振替基準の設定）・#234（契約期限の通知・整合性の定期チェック・`nuctl google-check`）。migration は 00030〜00034。
+
+**既存台帳の取り込みの手順（承認後に実行）**: [227-import-dryrun.md](227-import-dryrun.md)。順序: ①2026年度の作成（`nuctl init-fiscal-year`）→ ②購入者の対応表（`nuctl suggest-buyer-map`で候補→確認）→ ③`nuctl import-expense-sheet`（dry-run→`--apply`）→ ④`nuctl apply-enrichment --file docs/import/2026-ledger-enrichment.json`（dry-run→`--apply`。画像の取得にVPSの外向き通信と`MEDIA_DIR`が必要）→ ⑤管理画面で暫定・未設定・未確認を確認。**実データでのdry-run**: 取り込み110件（購入済額436,516円）→ 補完63品目・購入申請70件・物品 新規28/既存へ追加1・デジタルアセット41・画像43。
+
+**確認が必要な事項（運用責任者）**: 予算振替の30%の解釈（暫定。年度の設定で変更可。design §21）／大学の規則（保存期間・30万円超の見積書・領収書の提出期限。提出期限が分かったら`EXPENSE_RECEIPT_PENDING_DAYS`を設定）／デジタルアセットは物品費として扱う（確定）。
+
+**未実装・限界**: 汎用の商品検索（今後の申請・物品追加での自動補完。設計はdesign §24。ぬると合算の予算で運用）／物品登録時の申請画像の引き継ぎ（画面は#235で対応）／実Google・実Discord・実Claudeとの結合（偽物でテスト済み。`nuctl google-check`で段階的に確認）。
