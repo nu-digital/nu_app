@@ -90,6 +90,13 @@ func TestProjectDetailVisibilityAndLinks(t *testing.T) {
 	if rec := e.as(bob, "GET", "/expense/projects/00000000-0000-0000-0000-000000000000", ""); rec.Code != 404 {
 		t.Errorf("存在しない: %d", rec.Code)
 	}
+	// 名前・状態だけを変えても、記事・作品への紐付けは消えない（送らなかった項目は保持する）
+	if rec := e.as(root, "PATCH", "/expense/projects/"+pid, `{"name":"秋の新作アニメ（改）","status":"done"}`); rec.Code != 200 {
+		t.Fatalf("編集: %d %s", rec.Code, rec.Body)
+	}
+	if d, _ := get(root); d.Name != "秋の新作アニメ（改）" || d.Content == nil {
+		t.Errorf("編集で紐付けが消えた: %+v", d)
+	}
 	// 公開サイトのAPIには、下書きも会計情報も出ない
 	for _, p := range []string{"/public/contents", "/public/contents/project/autumn-work"} {
 		rec := e.do("GET", p, "")

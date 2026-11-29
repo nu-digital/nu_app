@@ -463,9 +463,42 @@ func (s *server) updateProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in projectInput
-	if !decodeJSON(w, r, &in) {
+	// 送らなかった項目は変えない（記事・作品への紐付け・日付・メモが、名前の変更で消えないように）
+	var patch struct {
+		Name      *string `json:"name"`
+		Kind      *string `json:"kind"`
+		Status    *string `json:"status"`
+		ContentID *string `json:"contentId"`
+		StartsOn  *string `json:"startsOn"`
+		EndsOn    *string `json:"endsOn"`
+		Note      *string `json:"note"`
+	}
+	if !decodeJSON(w, r, &patch) {
 		return
+	}
+	cur, err := store.New(s.Pool).GetProject(r.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "見つかりません")
+		return
+	}
+	if err != nil {
+		s.internal(w, r)
+		return
+	}
+	in := projectInput{Name: cur.Name, Kind: cur.Kind, Status: cur.Status, ContentID: uuidStr(cur.ContentID), Note: cur.Note}
+	if d := dateStr(cur.StartsOn); d != nil {
+		in.StartsOn = *d
+	}
+	if d := dateStr(cur.EndsOn); d != nil {
+		in.EndsOn = *d
+	}
+	for _, f := range []struct {
+		dst *string
+		src *string
+	}{{&in.Name, patch.Name}, {&in.Kind, patch.Kind}, {&in.Status, patch.Status}, {&in.ContentID, patch.ContentID}, {&in.StartsOn, patch.StartsOn}, {&in.EndsOn, patch.EndsOn}, {&in.Note, patch.Note}} {
+		if f.src != nil {
+			*f.dst = *f.src
+		}
 	}
 	name, note, content, st, en, err := checkProject(in)
 	if err != nil {

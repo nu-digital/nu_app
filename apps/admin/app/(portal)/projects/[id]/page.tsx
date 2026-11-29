@@ -13,7 +13,11 @@ import { Loading } from "@/components/ui/States";
 import VendorBadge from "@/components/assets/VendorBadge";
 import { describe } from "@/lib/api";
 import { usageScopeLabel } from "@/lib/assets";
-import { getProject, projectKindLabel, statusView, yen, type ProjectDetail } from "@/lib/expense";
+import { getProject, projectKindLabel, statusView, updateProject, yen, type ProjectDetail } from "@/lib/expense";
+import Button from "@/components/ui/Button";
+import Select from "@/components/ui/Select";
+import TextField from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
 
 export default function ProjectPage() {
   return <AppShell>{(me) => <Detail admin={isAdminRole(me.user.roles)} />}</AppShell>;
@@ -27,8 +31,12 @@ const STATUS: Record<ProjectDetail["status"], string> = { planning: "準備中",
  */
 function Detail({ admin }: { admin: boolean }) {
   const { id } = useParams<{ id: string }>();
+  const toast = useToast();
   const [p, setP] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [f, setF] = useState({ name: "", status: "active", note: "" });
+  const [saveError, setSaveError] = useState("");
   useEffect(() => {
     let alive = true;
     getProject(id).then((x) => alive && setP(x)).catch((e) => alive && setError((e as { status?: number }).status === 404 ? "この作品・イベントは見つかりません。" : describe(e)));
@@ -46,6 +54,30 @@ function Detail({ admin }: { admin: boolean }) {
       <h1>{p.name}</h1>
       <p className="asset-tags"><Badge tone="neutral" icon={false}>{projectKindLabel(p.kind)}</Badge> <Badge tone={p.status === "done" ? "neutral" : "info"} icon={false}>{STATUS[p.status]}</Badge></p>
       {p.note && <p className="pre">{p.note}</p>}
+      {admin && !editing && <div className="expense-actions"><Button variant="default" fullWidth={false} onClick={() => { setF({ name: p.name, status: p.status, note: p.note }); setEditing(true); }}>名前・状態を編集する</Button></div>}
+      {admin && editing && (
+        <section className="panel" aria-labelledby="pj-edit">
+          <h2 id="pj-edit">名前・状態を編集する</h2>
+          {saveError && <Notice kind="error">{saveError}</Notice>}
+          <div className="field"><TextField id="pj-name" label="名前（必須）" maxLength={80} value={f.name} onChange={(v: string) => setF({ ...f, name: v })} /></div>
+          <Select id="pj-status" label="状態" value={f.status} onChange={(v) => setF({ ...f, status: v })}>
+            <option value="planning">準備中</option><option value="active">進行中</option><option value="done">完了</option>
+          </Select>
+          <div className="field"><TextField id="pj-note" label="メモ" maxLength={500} value={f.note} onChange={(v: string) => setF({ ...f, note: v })} /></div>
+          <div className="expense-actions">
+            <Button fullWidth={false} disabled={!f.name.trim()} onClick={async () => {
+              setSaveError("");
+              try {
+                await updateProject(p.id, { name: f.name.trim(), status: f.status, note: f.note.trim() });
+                setP(await getProject(p.id));
+                setEditing(false);
+                toast("success", "保存しました。");
+              } catch (e) { setSaveError(describe(e)); }
+            }}>保存する</Button>
+            <Button variant="default" fullWidth={false} onClick={() => setEditing(false)}>キャンセル</Button>
+          </div>
+        </section>
+      )}
 
       <section className="panel" aria-labelledby="pj-content">
         <h2 id="pj-content">記事・作品</h2>
