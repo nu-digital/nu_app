@@ -235,10 +235,20 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
       const r = add({ ...fields(b), requesterId: me.id, status: "draft", submittedAt: null });
       return { status: 201, json: view(r, role) };
     }
+    if ((m = p.match(/^\/expense\/requests\/([^/]+)\/buyer$/)) && method === "PATCH") {
+      if (!isAdmin) return err(403, "FORBIDDEN", "この操作を行う権限がありません。");
+      const r = find(m[1]);
+      if (!r) return err(404, "NOT_FOUND", "見つかりません");
+      if (!String(b.note ?? "").trim()) return err(422, "VALIDATION", "変更の理由を入力してください");
+      const before = nameOf(r.requesterId);
+      if (typeof b.buyerUserId === "string" && b.buyerUserId) r.requesterId = b.buyerUserId;
+      push(r.id, me.id, "change_buyer", "", "", `${before} → ${nameOf(r.requesterId)}（${String(b.note)}）`);
+      return { status: 200, json: { request: view(r, role), buyer: { userId: r.requesterId, displayName: nameOf(r.requesterId), avatarMediaId: "", linked: true }, manager: null } };
+    }
     if ((m = p.match(/^\/expense\/requests\/([^/]+)$/))) {
       const r = find(m[1]);
       if (!r || (r.requesterId !== me.id && !isAdmin)) return err(404, "NOT_FOUND", "見つかりません");
-      if (method === "GET") return { status: 200, json: { request: view(r, role), history: hist[r.id] ?? [], ...(isAdmin ? { classification: assetsMock.classificationOf(r as never) } : {}) } };
+      if (method === "GET") return { status: 200, json: { request: view(r, role), history: hist[r.id] ?? [], buyer: { userId: r.requesterId, displayName: nameOf(r.requesterId), avatarMediaId: "", linked: true }, manager: null, ...(isAdmin ? { classification: assetsMock.classificationOf(r as never) } : {}) } };
       if (method === "PATCH") {
         if (r.requesterId !== me.id) return forbidden();
         if (r.status !== "draft" && r.status !== "returned") return err(409, "NOT_EDITABLE", "申請後は内容を直せません（差し戻されたときに直せます）");

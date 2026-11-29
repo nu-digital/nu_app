@@ -18,7 +18,9 @@ export type HistoryEntry = { at: string; actorName: string; action: string; from
 
 /** 領収書（API: GET /expense/requests/{id}/receipts）。差し替え前は superseded で残る。 */
 export type Receipt = { id: string; seq: number; originalName: string; mime: string; sizeBytes: number; status: "submitted" | "verified" | "rejected" | "superseded"; uploadedAt: string; decidedAt: string | null; note: string };
-export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[] };
+export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[]; buyer?: PersonRefLite | null; manager?: PersonRefLite | null };
+/** 購入者・管理担当者の表示用（assets-view の PersonRef と同じ形） */
+export type PersonRefLite = { userId: string; displayName: string; avatarMediaId: string; linked: boolean };
 
 export type Rule = { id: string; name: string; description: string; kind: "confirm" | "ai_hint" | "info"; keywords: string[]; active?: boolean };
 export type Project = { id: string; name: string; kind: "work" | "event" | "other"; status: "planning" | "active" | "done" };
@@ -136,6 +138,7 @@ export function historyLabel(h: { action: string; toStatus: string }): string {
   const A: Record<string, string> = {
     create: "下書きを作成", update: "内容を修正", legacy_import: "既存の台帳から取り込み", receipt_submitted: "領収書を提出", receipt_replaced: "領収書を差し替え",
     receipt_verified: "領収書を確認", receipt_rejected: "領収書を差し戻し",
+    change_buyer: "購入者・管理担当者を変更", link_buyer: "購入者を紐付け", unlink_buyer: "購入者の紐付けを解除",
   };
   if (h.action !== "transition") return A[h.action] ?? "更新";
   const T: Record<string, string> = { submitted: "申請", approved: "承認", returned: "差し戻し", rejected: "却下", purchased: "購入を報告", settled: "精算", cancelled: "取り消し" };

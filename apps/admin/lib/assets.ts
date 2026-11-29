@@ -22,3 +22,10 @@ export type AssistResult = { reply: string; changed: string[] | null; notes: str
 export type AssistProduct = Pick<NonNullable<ProductInfo["product"]>, "title" | "siteName" | "brand" | "description" | "priceRaw" | "currency"> & { url: string };
 export const assistDraft = async (id: string, messages: ChatMsg[], product?: AssistProduct) =>
   ok<AssistResult>(await call("POST", `/expense/requests/${id}/assist`, product ? { messages, product } : { messages }), 200);
+
+/** 購入者・管理担当者の変更（Admin）。指定した項目だけが変わる（buyerUserId:"" はアカウントを外す＝既存台帳の行・申請に紐付かないアセットだけ）。理由は必須で、履歴に残る。 */
+export type BuyerChange = { buyerUserId?: string; buyerName?: string; managerUserId?: string; note: string };
+export const changeAssetBuyer = async (id: string, b: BuyerChange) => ok<{ buyer: unknown; manager: unknown }>(await call("PATCH", `/assets/${id}/buyer`, b), 200);
+export const changeRequestBuyer = async (id: string, b: BuyerChange) => ok<{ request: ExpenseRequest; buyer: unknown; manager: unknown }>(await call("PATCH", `/expense/requests/${id}/buyer`, b), 200);
+/** 有効なメンバーを追加で一括割り当て（利用形態が「未確認」以外のとき）。席数を超えると422 SEATS_EXCEEDED */
+export const assignAllMembers = async (id: string) => ok<{ added: number; total: number; seatsRemaining: number | null }>(await call("POST", `/assets/${id}/assign-members`, { all: true }), 200);

@@ -67,3 +67,38 @@ test("AI補助のエラー: 無効は手入力を案内（パネルを出さな�
   assert.match(assistErrorText({ status: 429 }).text, /多すぎ/);
   assert.match(assistErrorText({ status: 409, code: "NOT_EDITABLE" }).text, /直せません/);
 });
+
+import { filterAssets, EMPTY_ASSET_FILTER, seatsText, usageScopeLabel, vendorBrand } from "./assets-view.ts";
+
+const base = { id: "x", name: "A", kind: "asset", vendor: "", url: "", licenseType: "unknown", seats: null, purchasedOn: null, priceYen: null, expiresOn: null, autoRenew: null, purchaser: "", requestId: "", note: "", userCount: 0 } as const;
+
+test("購入元の判定: Unity・BOOTH・Adobeを見分け、不明な購入元は名前のまま、空なら無し", () => {
+  assert.equal(vendorBrand("Unity Asset Store")?.key, "unity");
+  assert.equal(vendorBrand("", "https://example.booth.pm/items/1")?.key, "booth");
+  assert.equal(vendorBrand("Adobe Inc.")?.key, "adobe");
+  assert.deepEqual(vendorBrand("架空商店")?.label, "架空商店");
+  assert.equal(vendorBrand("  "), null);
+});
+
+test("席数の表示: 上限が無ければ無し、満席は full", () => {
+  assert.equal(seatsText({ ...base, seats: null }), null);
+  assert.deepEqual(seatsText({ ...base, seats: 3, userCount: 1, seatsRemaining: 2 }), { text: "1/3席（残り2）", full: false });
+  assert.equal(seatsText({ ...base, seats: 2, userCount: 2, seatsRemaining: 0 })?.full, true);
+});
+
+test("利用形態の名前・既定は未確認", () => {
+  assert.equal(usageScopeLabel(undefined), "未確認");
+  assert.equal(usageScopeLabel("org_shared"), "団体内で共有");
+});
+
+test("一覧の絞り込み: 検索語（名前・購入元・購入者・メンバー・作品）・利用形態", () => {
+  const items = [
+    { ...base, id: "1", name: "Toon Shader", vendor: "Unity Asset Store", usageScope: "org_shared" as const, members: [{ userId: "u", displayName: "試験 花子", projectId: "", projectName: "" }], projects: ["夏の展示"] },
+    { ...base, id: "2", name: "Brush Pack", vendor: "BOOTH" },
+  ];
+  assert.deepEqual(filterAssets(items, { ...EMPTY_ASSET_FILTER, q: "unity" }).map((a) => a.id), ["1"]);
+  assert.deepEqual(filterAssets(items, { ...EMPTY_ASSET_FILTER, q: "花子" }).map((a) => a.id), ["1"]);
+  assert.deepEqual(filterAssets(items, { ...EMPTY_ASSET_FILTER, q: "夏の" }).map((a) => a.id), ["1"]);
+  assert.deepEqual(filterAssets(items, { ...EMPTY_ASSET_FILTER, scope: "unconfirmed" }).map((a) => a.id), ["2"]);
+  assert.equal(filterAssets(items, EMPTY_ASSET_FILTER).length, 2);
+});

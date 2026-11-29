@@ -193,7 +193,7 @@ export function createMock(opts: MockOptions = {}) {
         return { status: 200, json: it };
       }
       const loans = it.mode === "quantity" ? db.loans.filter((l) => l.itemId === it.id).map((l) => ({ id: l.id, borrowerDisplayName: l.borrowerDisplayName, quantity: l.quantity, borrowedAt: l.borrowedAt, elapsedDays: l.elapsedDays, mine: l.mine })) : [];
-      return { status: 200, json: { ...it, images: db.images[it.id] ?? [], units: db.units[it.id] ?? [], loans } };
+      return { status: 200, json: { ...it, images: db.images[it.id] ?? [], units: db.units[it.id] ?? [], loans, buyer: null, manager: null } };
     }
     if (p === "/inventory/loans" && method === "GET") {
       const mine = q.get("mine") === "true";

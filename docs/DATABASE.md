@@ -140,3 +140,9 @@ D01〜D15は[DECISIONS](DECISIONS.md)で確定済み。以下は、当初の「�
 
 不変条件: DMの内容（`kind='dm'`・`private`）は検索・要約・他の人の会話に使わない／ノートは本人についてのメモだけ（他人のIDで作れない）／非公開チャンネルの内容は材料にしない／メッセージ・ノート・要約・リマインダーの上限と削除の連動（コードで強制。[NUL_OVERVIEW §5](NUL_OVERVIEW.md)）。バックアップは既存のDBダンプに含まれる（復元後は`nu_agent`のパスワードを再設定）。
 
+
+## デジタルアセットの利用形態・購入者の履歴（migration 00037。#250）
+
+- `digital_assets.usage_scope`（`unconfirmed`既定／`org_shared`／`seat_limited`／`named_members`／`project_only`）・`scope_project_id`（`project_only`のときだけ必須。CHECK）・`manager_id`（現在の管理担当者）・`legacy_buyer_name`（アカウント未紐付けの購入者の表記）。購入元だけで全員が使えるとは判断しない（既存はすべて`unconfirmed`）。ライセンスキー・パスワードは保存しない。
+- `expense_requests.manager_id`: 購入申請の現在の管理担当者（実際の購入者は`requester_id`）。
+- `asset_change_history`: 購入者・管理担当者・利用形態・対象の作品・席数の変更履歴（追記のみ。トリガーで更新・削除不可）。申請の購入者変更は`expense_history`（`change_buyer`）にも残る。
