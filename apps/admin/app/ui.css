@@ -182,6 +182,13 @@ input[type="file"] { max-width: 100%; }
 .kind-tag { position: absolute; left: var(--space-2); top: var(--space-2); padding: 0 var(--space-2); font-size: 12px; font-weight: 700; line-height: 20px; border-radius: 4px; color: #fff; background: rgba(31, 31, 31, .78); }
 .card-people { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); min-height: 36px; }
 .card-people .hint { margin: 0; }
+/* メンバー一覧のポップアップが、後ろの行のカード（transformで重なり順が独立する）に隠れないよう、開いている間だけ前面に出す */
+.grid > li { position: relative; }
+/* カードの直下にメンバーのアイコン行を置く（カードがheight:100%でアイコン行を行の外へ押し出していた） */
+.content-grid > li { display: flex; flex-direction: column; }
+.content-grid > li > .item-card { height: auto; flex: 1 1 auto; }
+.content-grid .card-people { margin-top: 0; padding-bottom: var(--space-2); }
+.grid > li:has(.ui-avatar-stack[open]) { z-index: 20; }
 .item-card.static { cursor: default; }
 @media (max-width: 480px) { .content-grid { grid-template-columns: 1fr; } }
 
@@ -425,3 +432,8 @@ a.tile, a.recent-card, a.shortcut { color: var(--color-ink); text-decoration: no
 a.hero-caption { color: #fff; text-decoration: none; }
 a.shortcut { color: var(--color-brand); }
 .hero-controls .charcoal-icon-button, .hero-controls .charcoal-icon-button:hover { color: #fff; }
+
+/* 画面遷移: メイン部分だけを短くフェードイン（ヘッダーは (portal)/layout.tsx で維持される） */
+.route-fade { animation: route-fade-in var(--motion-base, .2s) var(--ease-out, ease-out) both; }
+@keyframes route-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .route-fade { animation: none; } }

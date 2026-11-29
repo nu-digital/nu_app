@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 
-import AppHeader from "@/components/AppHeader";
+import { useMe } from "@/components/PortalShell";
 import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
 import {
-  createUser, deletePrivateProfile, describe, fetchMe, getPrivateProfile, issueLink, listUsers, logout, setRole, setUserStatus,
-  type AdminUser, type LinkResult, type Me, type PrivateProfile,
+  createUser, deletePrivateProfile, describe, getPrivateProfile, issueLink, listUsers, setRole, setUserStatus,
+  type AdminUser, type LinkResult, type PrivateProfile,
 } from "@/lib/api";
 
 const STATUS_LABEL: Record<AdminUser["status"], string> = { active: "有効", invited: "招待中", disabled: "停止中" };
@@ -17,8 +16,7 @@ const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", edi
 type Issued = { title: string; url: string; expiresAt: string };
 
 export default function UsersPage() {
-  const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
+  const me = useMe();
   const [forbidden, setForbidden] = useState(false);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -34,12 +32,11 @@ export default function UsersPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [anonymize, setAnonymize] = useState(true);
-  const [loggingOut, setLoggingOut] = useState(false);
   const [addOpen, setAddOpen] = useState(false); // スマホで一覧が埋もれないよう、追加フォームは折りたたんでおく
   const noticeRef = useRef<HTMLDivElement>(null);
 
-  const isOwner = me?.user.roles.includes("owner") ?? false;
-  const isAdmin = isOwner || (me?.user.roles.includes("admin") ?? false);
+  const isOwner = me.user.roles.includes("owner") ?? false;
+  const isAdmin = isOwner || (me.user.roles.includes("admin") ?? false);
 
   const load = useCallback(async (search: string) => {
     setLoading(true);
@@ -57,19 +54,10 @@ export default function UsersPage() {
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    fetchMe()
-      .then((m) => {
-        if (!alive) return;
-        if (!m) return router.replace("/login");
-        setMe(m);
-        void load("");
-      })
-      .catch((e) => alive && (setError(describe(e)), setLoading(false)));
-    return () => {
-      alive = false;
-    };
-  }, [router, load]);
+    // 初回の一覧の取得（外部のAPIとの同期）
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load("");
+  }, [load]);
 
   useEffect(() => {
     if (notice || error) noticeRef.current?.focus();
@@ -114,18 +102,6 @@ export default function UsersPage() {
 
   return (
     <>
-      <AppHeader
-        displayName={me?.user.displayName ?? ""}
-        busy={loggingOut}
-        onLogout={async () => {
-          setLoggingOut(true);
-          try {
-            await logout();
-          } finally {
-            router.replace("/login");
-          }
-        }}
-      />
       <main className="page">
         <h1>ユーザー管理</h1>
         <nav className="subnav" aria-label="管理のメニュー"><Button variant="default" fullWidth={false} href="/admin/legacy-authors">既存記事の投稿者</Button> <Button variant="default" fullWidth={false} href="/admin/published-search">公開版の本人情報の確認</Button></nav>

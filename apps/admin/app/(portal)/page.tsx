@@ -2,15 +2,13 @@
 
 import { m } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 
-import AppHeader from "@/components/AppHeader";
+import { useMe } from "@/components/PortalShell";
 import HomeHero from "@/components/HomeHero";
-import Button from "@/components/ui/Button";
 import FeatureIcon from "@/components/ui/FeatureIcon";
 import Link from "next/link";
 import Badge from "@/components/ui/Badge";
-import { describe, fetchMe, listContents, listItems, listPublicContents, logout, type ContentListItem, type Item, type Me } from "@/lib/api";
+import { listContents, listItems, listPublicContents, type ContentListItem, type Item } from "@/lib/api";
 import { FEATURES, SHORTCUTS } from "@/lib/features";
 import { heroSlides, imageOf, publicHref, publicSiteBase, recentOf, type PublicItem } from "@/lib/home";
 import { duration, ease } from "@/lib/motion";
@@ -78,63 +76,16 @@ function Recent({ title, items, base, more }: { title: string; items: PublicItem
 }
 
 export default function Launcher() {
-  const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [pub, setPub] = useState<PublicItem[] | null>(null);
+  const me = useMe();
   const base = useMemo(() => (typeof window === "undefined" ? null : publicSiteBase(window.location.hostname)), []);
-
-  useEffect(() => {
-    let alive = true;
-    fetchMe()
-      .then((m) => {
-        if (!alive) return;
-        if (!m) router.replace("/login");
-        else setMe(m);
-      })
-      .catch((e) => alive && setError(describe(e)));
-    return () => {
-      alive = false;
-    };
-  }, [router]);
+  const [pub, setPub] = useState<PublicItem[] | null>(null);
 
   // メインビジュアル・最近の公開は、ログイン後に取得する（取得できなくてもホームは使える）
   useEffect(() => {
-    if (!me) return;
     let alive = true;
     listPublicContents(24).then((r) => alive && setPub(r.items)).catch(() => alive && setPub([]));
     return () => { alive = false; };
-  }, [me]);
-
-  async function onLogout() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await logout();
-      router.replace("/login");
-    } catch (e) {
-      setError(describe(e));
-      setBusy(false);
-    }
-  }
-
-  if (error) {
-    return (
-      <main className="auth-wrap">
-        <div className="auth-card">
-          <div className="notice error" role="alert">
-            <strong>エラー</strong>
-            <span>{error}</span>
-          </div>
-          <Button type="submit" onClick={() => window.location.reload()}>
-            もう一度読み込む
-          </Button>
-        </div>
-      </main>
-    );
-  }
-  if (!me) return <main aria-busy="true" />;
+  }, []);
 
   const slides = heroSlides(pub ?? [], base);
   // 公開できる作品・記事が無い（または取得できない）ときは、団体の写真を出す
@@ -142,7 +93,6 @@ export default function Launcher() {
 
   return (
     <>
-      <AppHeader displayName={me.user.displayName} onLogout={onLogout} busy={busy} showNav={false} />
       <HomeHero slides={pub === null || slides.length === 0 ? fallback : slides} greeting={`${me.user.displayName}さん、こんにちは`} sub="日本大学デジタル創作研究会 nu_digital" />
       <main className="home-main">
         <MySummary />
