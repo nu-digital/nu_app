@@ -15,11 +15,12 @@ export type BudgetState = {
   view: (r: never, role: Role) => unknown;
   push: (id: string, actor: string, action: string, from: string, to: string, note?: string) => void;
   nameOf: (id: string) => string;
+  /** 振替の上限（暫定）。PATCH /expense/years/{id}/transfer-policy で変わる（mock/expense-extras.ts が持つ） */
+  policy: { pct: number; basis: "initial_outflow" | "current_outflow" | "per_transfer" };
 };
 type Transfer = { id: string; yearId: string; at: string; fromId: string; toId: string; amountYen: number; reason: string; overLimitConfirmed: boolean; actorId: string };
 type Stuck = { number: string; requestId: string; status: "conflict" | "dead" | "pending"; attempts: number; lastError: string; updatedAt: string };
 
-const LIMIT_PCT = 30;
 const yenStr = (n: number) => Math.trunc(n).toLocaleString("ja-JP");
 const err = (status: number, code: string, message: string): MockResponse => ({ status, json: { error: { code, message } } });
 const PURCHASED = ["purchased", "receipt_submitted", "receipt_verified", "settled"];
@@ -82,7 +83,8 @@ export function createBudgetMock(st: BudgetState) {
       monthly: [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({ month, ...v })),
       transfers: transfers.filter((t) => t.yearId === yearId).map(transferView).reverse(),
       recent: [...rows].reverse().slice(0, 10).map((r) => ({ id: r.id, number: numberOf(r), title: r.title, status: r.status, amountYen: amt(r), requester: st.nameOf(r.requesterId), createdAt: r.createdAt })),
-      transferLimitPct: LIMIT_PCT,
+      transferLimitPct: st.policy.pct,
+      transferLimitBasis: st.policy.basis,
     };
   }
 
@@ -115,11 +117,15 @@ export function createBudgetMock(st: BudgetState) {
       const n = Number(amount);
       if (!(from in al)) return err(422, "VALIDATION", "振替元に予算枠がありません");
       if (n > al[from]) return err(422, "INSUFFICIENT_BUDGET", `振替元の予算枠（${yenStr(al[from])}円）を超える金額は移せません`);
-      const limit = Math.floor(((ini[from] ?? al[from]) * LIMIT_PCT) / 100);
+      const { pct, basis } = st.policy;
+      const base = basis === "current_outflow" ? al[from] : (ini[from] ?? al[from]);
+      const limit = Math.floor((base * pct) / 100);
       const out = transfers.filter((t) => t.yearId === yearId && t.fromId === from).reduce((a, t) => a + t.amountYen, 0);
-      const over = out + n > limit;
+      const compared = basis === "per_transfer" ? n : out + n;
+      const over = compared > limit;
       if (over && b.confirmOverLimit !== true) {
-        return err(422, "TRANSFER_LIMIT", `振替の上限（当初予算${yenStr(ini[from] ?? al[from])}円の${LIMIT_PCT}%＝${yenStr(limit)}円）を超えます。これまでに渡した額 ${yenStr(out)}円・今回 ${yenStr(n)}円。制度上問題ないことを確認した場合だけ、確認のチェックを付けて実行してください`);
+        const baseName = basis === "current_outflow" ? "現在の予算枠" : "当初予算";
+        return err(422, "TRANSFER_LIMIT", `振替の上限（${baseName}${yenStr(base)}円の${pct}%＝${yenStr(limit)}円${basis === "per_transfer" ? "・1回あたり" : ""}）を超えます。これまでに渡した額 ${yenStr(out)}円・今回 ${yenStr(n)}円。制度上問題ないことを確認した場合だけ、確認のチェックを付けて実行してください`);
       }
       al[from] -= n;
       al[to] = (al[to] ?? 0) + n;

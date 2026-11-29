@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ExpenseNav, Money, PaperBadge, StatusBadge, isAdminRole } from "@/components/expense/Common";
 import ClassifyPanel from "@/components/expense/ClassifyPanel";
+import RequestImage from "@/components/expense/RequestImage";
 import { ReceiptList, ReceiptUploader } from "@/components/expense/Receipts";
 import Notice from "@/components/Notice";
 import Button from "@/components/ui/Button";
@@ -165,6 +166,8 @@ function Detail({ me }: { me: Me }) {
           <Money label="領収書が発行されることの確認" value={r.receiptConfirmed ? "確認済み" : "未確認"} />
         </dl>
       </section>
+
+      {(mine || admin) && <RequestImage request={r} readOnly={r.status === "cancelled"} onChanged={() => { void reload().catch(() => undefined); }} />}
 
       <section className="panel" aria-labelledby="hist-title">
         <h2 id="hist-title">履歴</h2>

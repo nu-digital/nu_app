@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import AssetForm from "@/components/assets/AssetForm";
+import { EnrichmentDetail } from "@/components/assets/EnrichmentInfo";
 import ExpiryBadge from "@/components/assets/ExpiryBadge";
 import { Money, isAdminRole } from "@/components/expense/Common";
 import MemberPicker from "@/components/MemberPicker";
@@ -55,6 +56,7 @@ function Detail({ admin }: { admin: boolean }) {
           <AssetForm existing={a} onCancel={() => setEditing(false)} onSubmit={async (b) => { await updateAsset(a.id, b); await reload(); setEditing(false); toast("success", "保存しました。"); }} />
         ) : (
           <>
+            {a.enrichmentStatus !== undefined && <EnrichmentDetail asset={a} />}
             <dl className="expense-dl">
               <Money label="利用可能人数" value={a.seats ? `${a.seats}人` : "未設定"} note={`使用中 ${a.userCount}人`} />
               <Money label="購入元" value={a.vendor || "—"} />

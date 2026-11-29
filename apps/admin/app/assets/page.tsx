@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import AssetForm from "@/components/assets/AssetForm";
+import { AssetThumb, EnrichmentBadge } from "@/components/assets/EnrichmentInfo";
 import ExpiryBadge from "@/components/assets/ExpiryBadge";
 import { isAdminRole } from "@/components/expense/Common";
 import Notice from "@/components/Notice";
@@ -51,9 +52,10 @@ function List({ admin }: { admin: boolean }) {
         <ul className="items asset-list" data-testid="asset-list">
           {items.map((a) => (
             <li key={a.id} className="item asset-row" data-asset={a.name}>
+              <AssetThumb asset={a} />
               <div className="grow">
                 <p className="expense-title"><Link href={`/assets/${a.id}`}>{a.name}</Link></p>
-                <p className="asset-tags"><Badge tone="neutral" icon={false}>{assetKindLabel(a.kind)}</Badge> <Badge tone={a.licenseType === "unknown" ? "warning" : "info"} icon={a.licenseType === "unknown" ? "?" : false}>ライセンス: {licenseLabel(a.licenseType)}</Badge></p>
+                <p className="asset-tags"><Badge tone="neutral" icon={false}>{assetKindLabel(a.kind)}</Badge> <Badge tone={a.licenseType === "unknown" ? "warning" : "info"} icon={a.licenseType === "unknown" ? "?" : false}>ライセンス: {licenseLabel(a.licenseType)}</Badge>{a.enrichmentStatus !== undefined && <> <EnrichmentBadge status={a.enrichmentStatus} /></>}</p>
                 <p className="user-id">
                   {a.seats ? `利用可能 ${a.seats}人` : "利用可能人数は未設定"} ・ 使用中 {a.userCount}人{a.purchaser ? ` ・ 購入者 ${a.purchaser}さん` : ""}
                 </p>

@@ -5,6 +5,7 @@ import type { MockResponse } from "./handler.ts";
 import { createAssetsMock } from "./assets.ts";
 import { ROLE_USERS, type Role } from "./fixtures.ts";
 import { createBudgetMock } from "./expense-budget.ts";
+import { createExtrasMock } from "./expense-extras.ts";
 
 type Status = "draft" | "submitted" | "returned" | "approved" | "purchased" | "receipt_submitted" | "receipt_verified" | "settled" | "rejected" | "cancelled";
 type Req = {
@@ -87,7 +88,7 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
     const [yes, no] = NEXT[r.status];
     const act = r.status === "draft" || r.status === "returned" || r.status === "approved" || r.status === "purchased" ? isReq : ["submitted", "receipt_submitted", "receipt_verified"].includes(r.status) ? isAdmin && !isReq : true;
     const { seq: sq, ...rest } = r;
-    return { ...rest, paperReceipt: r.paperReceipt ?? "", number: `EX-${String(sq).padStart(4, "0")}`, requesterName: nameOf(r.requesterId), nextAction: act ? yes : no };
+    return { ...rest, paperReceipt: r.paperReceipt ?? "", ...extras.imageFields(r.id), number: `EX-${String(sq).padStart(4, "0")}`, requesterName: nameOf(r.requesterId), nextAction: act ? yes : no };
   };
   const find = (id: string) => reqs.find((x) => x.id === id);
   // 購入品の分類・物品登録・デジタルアセット・AI補助（mock/assets.ts）
@@ -96,7 +97,9 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
     categoryName: (id) => categories.find((c) => c.id === id)?.name ?? "",
   });
   // 予算ダッシュボードの拡張・予算振替・紙の領収書・台帳の同期は expense-budget.ts
-  const budget = createBudgetMock({ now, years, categories, alloc, reqs, find, view: view as never, push, nameOf });
+  // 整合性の確認・振替の上限の設定・商品画像は expense-extras.ts
+  const extras = createExtrasMock({ now, find, view: (r, role) => view(r as never, role), push, nameOf });
+  const budget = createBudgetMock({ now, years, categories, alloc, reqs, find, view: view as never, push, nameOf, policy: extras.policy });
 
   function summary(fyId: string) {
     const fy = years.find((y) => y.id === fyId) ?? years[0];
@@ -150,6 +153,8 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
 
   /** 会計のAPI。該当しなければ null を返す（呼び出し側が404にする）。 */
   return function handle(method: string, p: string, q: URLSearchParams, b: Record<string, unknown>, role: Role): MockResponse | null {
+    const ex2 = extras.handle(method, p, b, role);
+    if (ex2) return ex2;
     const extra = assetsMock.handle(method, p, q, b, role);
     if (extra) return extra;
     if (!p.startsWith("/expense/")) return null;

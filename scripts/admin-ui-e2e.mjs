@@ -108,10 +108,10 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] デジタルアセットの画面が開け、横溢れがない`, (await overflow()) <= 0, `overflow=${await overflow()}`);
       check(`[${label}] デジタルアセットの登録は、メンバーには出ない`, (await page.getByRole('button', { name: 'アセットを登録する' }).count()) === 0);
       // 予算ダッシュボード・台帳の同期（管理者向け）も、メンバーには案内だけ（操作の部品が出ない）
-      for (const path of ['/expense/admin/summary', '/expense/admin/sync']) {
+      for (const path of ['/expense/admin/summary', '/expense/admin/sync', '/expense/admin/integrity']) {
         await page.goto(adminUrl + path);
         await page.getByText('管理者向けの画面です').waitFor();
-        check(`[${label}] ${path} は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: /予算を振り替える|再試行する|原本を受領した/ }).count()) === 0 && (await overflow()) <= 0, `overflow=${await overflow()}`);
+        check(`[${label}] ${path} は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: /予算を振り替える|再試行する|原本を受領した|今すぐ確認する/ }).count()) === 0 && (await overflow()) <= 0, `overflow=${await overflow()}`);
       }
       await page.goto(adminUrl + '/');
       await page.getByRole('heading', { level: 1 }).waitFor();
@@ -260,6 +260,23 @@ export async function runAdminUiE2E(o) {
       await page.waitForFunction((id) => !/Editor/.test(document.querySelector(`li.user[data-login="${id}"] .badges`)?.textContent ?? ''), added);
       check(`[${label}] Editorを外せる`, true);
       if (o.shotsDir) await page.screenshot({ path: join(o.shotsDir, `${label}-users-after.png`), fullPage: true });
+      await ctx.close();
+    }
+    // 会計の整合性の確認（Ownerが操作。読み取りだけ。Google連携が無い環境ではその旨が出る）
+    for (const [label, width, height] of [['pc', 1440, 900], ['sp', 390, 844], ['narrow', 320, 640]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, locale: 'ja-JP', reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await login(page, o.ownerLogin, o.ownerPass);
+      await page.goto(adminUrl + '/expense/admin/integrity');
+      await page.getByRole('heading', { name: '整合性の確認', level: 1 }).waitFor();
+      const run = page.getByRole('button', { name: '今すぐ確認する' });
+      await run.waitFor();
+      check(`[${label}] 整合性の確認: 「自動では直さない」旨と、最後の確認の欄が出る`, /自動では何も直しません/.test(await page.locator('main').innerText()) && (await page.getByTestId('integrity-last').count()) === 1);
+      await run.click();
+      await page.getByTestId('integrity-result').waitFor();
+      check(`[${label}] 整合性の確認: 今すぐ確認すると結果の件数が出て、一覧か空の案内が出る`, /問題は見つかりませんでした|件の問題があります/.test(await page.getByTestId('integrity-result').innerText()) && ((await page.getByTestId('integrity-issues').count()) + (await page.locator('.ui-empty').count())) === 1);
+      check(`[${label}] 整合性の確認に横溢れがない・操作対象が44px以上`, (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0 && (await page.locator('button, a.btn').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 44; }).length)) === 0);
+      if (o.shotsDir) await page.screenshot({ path: join(o.shotsDir, `${label}-expense-integrity.png`), fullPage: true });
       await ctx.close();
     }
     // プロフィール・メンバー・個人情報（PC・スマホ・320px）
