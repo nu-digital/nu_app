@@ -276,7 +276,7 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | POST | `/expense/legacy-buyers/link` | Admin | 購入者名のすべての購入履歴を、メンバーに一括で紐付ける（別名を記録） |
 | POST | `/expense/legacy-buyers/unlink` | Admin | 購入者名の紐付けを解除する（取り違えの訂正） |
 | GET | `/expense/unsettled` | Admin | 購入者別の未精算（紐付け済み・未紐付け・停止中のアカウントを含む） |
-| POST | `/expense/imports` | Admin | 取り込みジョブの開始（台帳のCSV・商品情報。dry_run／apply／auto） |
+| POST | `/expense/imports` | Admin | 取り込みジョブの開始（台帳のCSV・商品情報・画像の補完（kind=item_images）。dry_run／apply／auto） |
 | GET | `/expense/imports` | Admin | 取り込みジョブの一覧 |
 | GET | `/expense/imports/{id}` | Admin | 取り込みジョブの状態と結果 |
 | GET | `/expense/integrity` | Admin | 整合性のチェックの結果（開いている問題・最後の実行） |

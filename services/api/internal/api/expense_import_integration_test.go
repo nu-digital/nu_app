@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nu-digital/nu_app/services/api/internal/assist"
 	"github.com/nu-digital/nu_app/services/api/internal/media"
 	"github.com/nu-digital/nu_app/services/api/internal/safefetch"
 )
@@ -258,5 +259,97 @@ func TestEnrichmentImportJob(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(rep), "entries") {
 		t.Error("報告にentriesがない")
+	}
+}
+
+type fakeFinder struct {
+	calls int
+	found map[string]string // 商品名 → 画像URL（無ければ見つからない）
+}
+
+func (f *fakeFinder) Complete(context.Context, assist.Request) (assist.Response, error) {
+	return assist.Response{}, nil
+}
+func (f *fakeFinder) FindProductImage(_ context.Context, name, _ string) (assist.ImageCandidate, assist.Usage, string, error) {
+	f.calls++
+	u := assist.Usage{InputTokens: 1000, OutputTokens: 100, WebSearches: 1}
+	if url, ok := f.found[name]; ok {
+		return assist.ImageCandidate{ImageURL: url, PageURL: "https://shop.example/p", Note: "公式の商品画像"}, u, "claude-sonnet-5-5", nil
+	}
+	return assist.ImageCandidate{}, u, "claude-sonnet-5-5", nil
+}
+
+// 画像補完ジョブ: 画像の無い物品・アセットだけに保存し、メンバーの写真は上書きしない。予算が足りなければ止まる。dry-runはAIを呼ばない。
+func TestItemImagesJob(t *testing.T) {
+	e, alice, _, root, _, _, _ := exSetup(t)
+	st, err := media.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e.media = st
+	im := image.NewRGBA(image.Rect(0, 0, 20, 20))
+	for x := 0; x < 20; x++ {
+		for y := 0; y < 20; y++ {
+			im.Set(x, y, color.RGBA{uint8(x * 12), uint8(y * 12), 90, 255})
+		}
+	}
+	var pngb bytes.Buffer
+	_ = png.Encode(&pngb, im)
+	e.fetcher = &fakeFetcher{res: safefetch.Result{FinalURL: "https://x.example/a.png", ContentType: "image/png", Body: pngb.Bytes()}}
+	ff := &fakeFinder{found: map[string]string{"画像なしの物品": "https://x.example/a.png", "アセットX": "https://x.example/a.png"}}
+	e.assist = ff
+	e.h = e.build()
+	ctx := context.Background()
+	// 画像なしの物品・メンバーの写真つきの物品・画像なしのアセット
+	var noImg, withImg string
+	_ = e.pool.QueryRow(ctx, `INSERT INTO inventory_items (name, category, location, mode, total_quantity) VALUES ('画像なしの物品','その他','','quantity',1) RETURNING id::text`).Scan(&noImg)
+	_ = e.pool.QueryRow(ctx, `INSERT INTO inventory_items (name, category, location, mode, total_quantity) VALUES ('メンバーの写真つき','その他','','quantity',1) RETURNING id::text`).Scan(&withImg)
+	var mid string
+	_ = e.pool.QueryRow(ctx, `INSERT INTO media_assets (public_id, storage_key, mime_type, byte_size, width, height, sha256, purpose, uploaded_by) VALUES ('aaaaaaaaaaaaaaaaaaaaaa','ab/12345678-1234-1234-1234-123456789012.png','image/png',10,2,2,repeat('0',64),'inventory',(SELECT id FROM users LIMIT 1)) RETURNING id::text`).Scan(&mid)
+	e.pool.Exec(ctx, `UPDATE inventory_items SET cover_media_id=$1::uuid WHERE id=$2::uuid`, mid, withImg)
+	e.pool.Exec(ctx, `INSERT INTO digital_assets (name, kind, license_type, created_by) VALUES ('アセットX','asset','unknown',(SELECT id FROM users LIMIT 1))`)
+	if code, _ := runJob(t, e, alice, `{"kind":"item_images","mode":"auto"}`); code != 403 {
+		t.Errorf("メンバーが実行できた: %d", code)
+	}
+	// dry-run: AIを呼ばず、対象の数だけ返す
+	_, j := runJob(t, e, root, `{"kind":"item_images","mode":"dry_run"}`)
+	rep, _ := j["report"].(map[string]any)
+	if j["status"] != "done" || rep["itemsWithoutImage"] != float64(1) || rep["assetsWithoutImage"] != float64(1) || ff.calls != 0 {
+		t.Fatalf("dry-run: %v（AI呼び出し %d）", j, ff.calls)
+	}
+	_, j = runJob(t, e, root, `{"kind":"item_images","mode":"auto"}`)
+	rep, _ = j["report"].(map[string]any)
+	if j["status"] != "done" || rep["stored"] != float64(2) || ff.calls != 2 {
+		t.Fatalf("実行: %v（AI呼び出し %d）", j, ff.calls)
+	}
+	var cover string
+	_ = e.pool.QueryRow(ctx, `SELECT COALESCE(cover_media_id::text,'') FROM inventory_items WHERE id=$1::uuid`, noImg).Scan(&cover)
+	var kept string
+	_ = e.pool.QueryRow(ctx, `SELECT cover_media_id::text FROM inventory_items WHERE id=$1::uuid`, withImg).Scan(&kept)
+	var assetImg bool
+	_ = e.pool.QueryRow(ctx, `SELECT image_media_id IS NOT NULL FROM digital_assets WHERE name='アセットX'`).Scan(&assetImg)
+	if cover == "" || kept != mid || !assetImg {
+		t.Errorf("保存の結果: 物品 %q・メンバーの写真 %q（元 %q）・アセット %v", cover, kept, mid, assetImg)
+	}
+	// 使用量は合算の台帳に残る
+	var n int
+	var cost int64
+	_ = e.pool.QueryRow(ctx, `SELECT count(*), COALESCE(sum(cost_micro_usd),0) FROM agent.api_usage WHERE purpose='expense_assist'`).Scan(&n, &cost)
+	if n != 2 || cost < 20_000 {
+		t.Errorf("使用量の記録: %d件 %d", n, cost)
+	}
+	// 再実行しても、画像があるものはAIを呼ばない
+	runJob(t, e, root, `{"kind":"item_images","mode":"auto"}`)
+	if ff.calls != 2 {
+		t.Errorf("再実行でAIを呼んだ: %d", ff.calls)
+	}
+	// 予算が足りなければ止まる（合算が90%超）
+	e.pool.Exec(ctx, `INSERT INTO inventory_items (name, category, location, mode, total_quantity) VALUES ('もう1つ','その他','','quantity',1)`)
+	e.pool.Exec(ctx, `INSERT INTO agent.api_usage (model, purpose, input_tokens, output_tokens, cost_micro_usd) VALUES ('claude-sonnet-5-5','nul_chat',1,1,59000000)`)
+	_, j = runJob(t, e, root, `{"kind":"item_images","mode":"auto"}`)
+	rep, _ = j["report"].(map[string]any)
+	if rep["stopped"] == nil || ff.calls != 2 {
+		t.Errorf("予算超過で止まらない: %v（AI呼び出し %d）", j, ff.calls)
 	}
 }

@@ -35,7 +35,7 @@ type ToolCall struct {
 }
 
 // Usage は使用量（予算の記録用）。
-type Usage struct{ InputTokens, OutputTokens int64 }
+type Usage struct{ InputTokens, OutputTokens, WebSearches int64 }
 
 type Request struct {
 	System    string
@@ -155,5 +155,8 @@ func CostMicroUSD(model string, u Usage) int64 {
 	if !ok {
 		p = prices["claude-opus-5-5"]
 	}
-	return (u.InputTokens*p[0] + u.OutputTokens*p[1] + 999) / 1000
+	return (u.InputTokens*p[0]+u.OutputTokens*p[1]+999)/1000 + u.WebSearches*webSearchMicroUSD
 }
+
+// webSearchMicroUSD はWeb検索1回の料金（$10/1000回 = 10,000マイクロドル。2026-11時点の公開価格）。
+const webSearchMicroUSD = 10_000

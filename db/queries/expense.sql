@@ -272,3 +272,15 @@ SELECT * FROM import_jobs ORDER BY started_at DESC LIMIT 20;
 
 -- name: HasCleanDryRun :one
 SELECT EXISTS (SELECT 1 FROM import_jobs WHERE kind = $1 AND input_hash = $2 AND mode = 'dry_run' AND status = 'done' AND started_at > now() - interval '24 hours' AND COALESCE((report->>'problems')::int, 0) = 0);
+
+-- name: ListItemsWithoutImage :many
+-- 画像の無い有効な物品（メンバーが登録した写真・複数画像があるものは含めない）。
+SELECT i.id, i.name FROM inventory_items i
+WHERE i.archived_at IS NULL AND i.cover_media_id IS NULL AND NOT EXISTS (SELECT 1 FROM inventory_item_images x WHERE x.item_id = i.id)
+ORDER BY i.name, i.id;
+
+-- name: ListAssetsWithoutImage :many
+SELECT a.id, a.name, a.vendor FROM digital_assets a WHERE a.image_media_id IS NULL ORDER BY a.name, a.id;
+
+-- name: SetAssetImageIfEmpty :execrows
+UPDATE digital_assets SET image_media_id = $2, image_source_url = $3, image_note = $4, updated_at = now() WHERE id = $1 AND image_media_id IS NULL;
