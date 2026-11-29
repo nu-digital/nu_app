@@ -79,7 +79,7 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] キーボードだけでログインできる`, true);
       const h1 = await page.getByRole('heading', { level: 1 }).innerText();
       check(`[${label}] ランチャーに表示名が出る`, h1.includes(o.memberName), h1);
-      check(`[${label}] 全員共通のカードが6枚あり、すべての機能が開ける（準備中のカードは無い）`, (await page.locator('.tiles li').count()) === 6 && (await page.getByText('準備中').count()) === 0);
+      check(`[${label}] 全員共通のカードが7枚あり、すべての機能が開ける（準備中のカードは無い）`, (await page.locator('.tiles li').count()) === 7 && (await page.getByText('準備中').count()) === 0);
       // メインビジュアル（公開中の作品・記事の画像、無ければ団体写真）が表示されるまで待つ。画面の外の遅延読み込みの画像は対象外
       await page.locator('[data-testid="hero-slide"] img').first().waitFor();
       const brokenNow = () => page.evaluate(() => [...document.images].filter((i) => i.loading !== 'lazy' && (!i.complete || i.naturalWidth === 0)).map((i) => i.getAttribute('src')));
