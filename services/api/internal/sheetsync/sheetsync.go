@@ -107,7 +107,8 @@ type reqData struct {
 	Actual                    *int64
 	PurchasedOn               *time.Time
 	Category, Buyer, Receipts string
-	Legacy                    bool // 既存の台帳から取り込んだ行（もともとシートにある。追記しない）
+	Paper                     string // 紙の領収書: ""・promised・received
+	Legacy                    bool   // 既存の台帳から取り込んだ行（もともとシートにある。追記しない）
 }
 
 // Syncable は台帳に反映する状態か。
@@ -141,6 +142,9 @@ func BuildRow(d reqData) Row {
 			r.Cells[6] = "1"
 		}
 	}
+	if d.Receipts == "" && d.Paper == "received" {
+		d.Receipts = "紙（原本は管理者が受領）"
+	}
 	date := ""
 	if d.PurchasedOn != nil {
 		date = serial(*d.PurchasedOn)
@@ -149,7 +153,7 @@ func BuildRow(d reqData) Row {
 	if r.Cells[6] != "" {
 		qty = r.Cells[6]
 	}
-	r.Cells = [13]string{d.Title, d.Category, d.Buyer, buy, settle, fmt.Sprint(unit), qty, fmt.Sprint(total), d.Reason, d.Receipts, date, d.Vendor, ""}
+	r.Cells = [13]string{d.Title, sheetCategory(d.Category), d.Buyer, buy, settle, fmt.Sprint(unit), qty, fmt.Sprint(total), d.Reason, d.Receipts, date, d.Vendor, ""}
 	r.ID = fmt.Sprintf("E-%05d", d.Seq)
 	return r
 }
@@ -254,10 +258,10 @@ func (s *Syncer) load(ctx context.Context, tx pgx.Tx, id string) (reqData, int32
 	var actual *int64
 	var on *time.Time
 	err := tx.QueryRow(ctx, `SELECT r.seq, r.status, r.title, r.vendor, r.reason, r.quantity, r.unit_price_yen, r.planned_total_yen, r.actual_total_yen, r.purchased_on::timestamptz,
-	    COALESCE(c.name, ''), COALESCE(p.display_name, r.legacy_buyer_name, ''), r.version, r.legacy_row_key IS NOT NULL,
+	    COALESCE(c.name, ''), COALESCE(p.display_name, r.legacy_buyer_name, ''), r.version, r.legacy_row_key IS NOT NULL, COALESCE(r.paper_receipt, ''),
 	    COALESCE((SELECT string_agg('https://drive.google.com/file/d/' || x.drive_file_id || '/view', E'\n' ORDER BY x.seq) FROM expense_receipts x WHERE x.request_id = r.id AND x.status IN ('submitted','verified')), '')
 	  FROM expense_requests r LEFT JOIN expense_categories c ON c.id = r.category_id LEFT JOIN profiles p ON p.user_id = r.requester_id WHERE r.id = $1`, id).Scan(
-		&d.Seq, &d.Status, &d.Title, &d.Vendor, &d.Reason, &d.Qty, &d.Unit, &d.Planned, &actual, &on, &d.Category, &d.Buyer, &version, &d.Legacy, &d.Receipts)
+		&d.Seq, &d.Status, &d.Title, &d.Vendor, &d.Reason, &d.Qty, &d.Unit, &d.Planned, &actual, &on, &d.Category, &d.Buyer, &version, &d.Legacy, &d.Paper, &d.Receipts)
 	d.Actual, d.PurchasedOn = actual, on
 	return d, version, err
 }
@@ -366,4 +370,17 @@ func (s *Syncer) notifyAdmin(ctx context.Context, tx pgx.Tx, id, kind string) er
 	  FROM expense_requests r, notification_settings st WHERE r.id = $1 AND st.event_type = 'expense.sync_failed' AND st.enabled
 	  ON CONFLICT (dedupe_key) DO NOTHING`, id, "sheet:"+id+":"+kind+":"+day, kind, strings.TrimRight(s.AppBaseURL, "/")+"/expense/admin")
 	return err
+}
+
+// sheetCategory は、nu_appの費目名を、既存の台帳の入力規則の選択肢（物品・印刷・通信費・交通費）に直す。選択肢に無いものはそのまま。
+func sheetCategory(name string) string {
+	switch name {
+	case "物品費":
+		return "物品"
+	case "印刷費":
+		return "印刷"
+	case "通信運搬費":
+		return "通信費"
+	}
+	return name
 }

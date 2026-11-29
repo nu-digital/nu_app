@@ -81,6 +81,8 @@ type requestView struct {
 	SettledAt        *time.Time `json:"settledAt"`
 	Version          int32      `json:"version"`
 	CreatedAt        time.Time  `json:"createdAt"`
+	PaperReceipt     string     `json:"paperReceipt"` // "" / promised（紙で提出予定）/ received（管理者が原本を受領）
+	PaperReceivedAt  *time.Time `json:"paperReceivedAt"`
 	NextAction       string     `json:"nextAction"` // いまの操作者にとっての「次にやること」
 }
 
@@ -98,7 +100,7 @@ func toRequestView(r store.ExpenseRequest, name string, actor expense.Actor) req
 		ProjectID: uuidStr(r.ProjectID), Title: r.Title, Vendor: r.Vendor, URL: r.Url, Quantity: r.Quantity, UnitPriceYen: r.UnitPriceYen,
 		ShippingYen: r.ShippingYen, DiscountYen: r.DiscountYen, PlannedTotalYen: r.PlannedTotalYen, Reason: r.Reason,
 		ReceiptConfirmed: r.ReceiptConfirmed, ReapprovalNeeded: r.ReapprovalNeeded, SubmittedAt: tsPtr(r.SubmittedAt), DecidedAt: tsPtr(r.DecidedAt),
-		SettledAt: tsPtr(r.SettledAt), Version: r.Version, CreatedAt: r.CreatedAt.Time, NextAction: expense.NextAction(expense.Status(r.Status), actor)}
+		SettledAt: tsPtr(r.SettledAt), PaperReceipt: r.PaperReceipt.String, PaperReceivedAt: tsPtr(r.PaperReceivedAt), Version: r.Version, CreatedAt: r.CreatedAt.Time, NextAction: expense.NextAction(expense.Status(r.Status), actor)}
 	if r.ActualTotalYen.Valid {
 		x := r.ActualTotalYen.Int64
 		v.ActualTotalYen = &x
@@ -701,7 +703,7 @@ func (s *server) listExpenseRequests(w http.ResponseWriter, r *http.Request) {
 			PurposeKind: row.PurposeKind, ProjectID: row.ProjectID, Title: row.Title, Vendor: row.Vendor, Url: row.Url, Quantity: row.Quantity, UnitPriceYen: row.UnitPriceYen,
 			ShippingYen: row.ShippingYen, DiscountYen: row.DiscountYen, PlannedTotalYen: row.PlannedTotalYen, ActualTotalYen: row.ActualTotalYen, Reason: row.Reason,
 			ReceiptConfirmed: row.ReceiptConfirmed, ReapprovalNeeded: row.ReapprovalNeeded, SubmittedAt: row.SubmittedAt, DecidedAt: row.DecidedAt, PurchasedOn: row.PurchasedOn,
-			SettledAt: row.SettledAt, Version: row.Version, CreatedAt: row.CreatedAt}
+			SettledAt: row.SettledAt, PaperReceipt: row.PaperReceipt, PaperReceivedAt: row.PaperReceivedAt, Version: row.Version, CreatedAt: row.CreatedAt}
 		act := expense.Actor{IsRequester: row.RequesterID == a.Identity.UserID, IsAdmin: isAdminRoles(a)}
 		items = append(items, toRequestView(er, row.RequesterName, act))
 	}
@@ -1022,13 +1024,15 @@ func (s *server) expenseSummary(w http.ResponseWriter, r *http.Request) {
 		}
 		return out
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
+	res := map[string]any{
 		"fiscalYear": map[string]any{"id": fy.ID.String(), "label": fy.Label},
 		"budgetYen":  sum.BudgetYen, "purchasedYen": sum.PurchasedYen, "scheduledYen": sum.ScheduledYen, "unapprovedYen": sum.UnapprovedYen,
 		"remainingYen": sum.RemainingYen, "afterScheduledYen": sum.AfterScheduled, "unsettledYen": sum.UnsettledYen, "unallocatedYen": sum.UnallocatedYen,
 		"receiptMissing": sum.ReceiptMissing, "receiptPending": sum.ReceiptPending, "settlePending": sum.SettlePending, "consumptionRate": sum.ConsumptionRate,
 		"byCategory": mk(sum.ByCategory, catName, "（カテゴリなし）", true), "byProject": mk(sum.ByProject, projName, "（紐付けなし）", false),
-	})
+	}
+	s.addBudgetViews(r.Context(), q, year, items, alloc, catName, res)
+	httpx.JSON(w, http.StatusOK, res)
 }
 
 // notifyExpense は状態遷移に合わせて通知をoutboxに積む（同じトランザクション。Discordの障害で業務は戻らない）。

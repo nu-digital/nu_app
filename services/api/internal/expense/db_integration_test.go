@@ -20,7 +20,7 @@ func TestExpenseSchemaConstraints(t *testing.T) {
 	must(t, pool.QueryRow(ctx, `INSERT INTO users (login_id, status, activated_at) VALUES ('tester','active',now()) RETURNING id`).Scan(&user))
 	must(t, pool.QueryRow(ctx, `INSERT INTO fiscal_years (label, starts_on, ends_on, budget_yen) VALUES ('2026年度','2026-04-01','2027-03-31',900000) RETURNING id`).Scan(&year))
 	var cat string
-	must(t, pool.QueryRow(ctx, `SELECT id FROM expense_categories WHERE name='物品'`).Scan(&cat))
+	must(t, pool.QueryRow(ctx, `SELECT id FROM expense_categories WHERE name='物品費'`).Scan(&cat))
 
 	insert := func(q string, args ...any) error { _, err := pool.Exec(ctx, q, args...); return err }
 	base := `INSERT INTO expense_requests (fiscal_year_id, requester_id, category_id, status, title, reason, receipt_confirmed, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`

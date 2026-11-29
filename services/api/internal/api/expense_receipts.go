@@ -403,8 +403,13 @@ func (s *server) decideReceipts(w http.ResponseWriter, r *http.Request) {
 				n++
 			}
 		}
-		if n == 0 {
+		if n == 0 && cur.PaperReceipt.String != "received" {
 			return &errTx{http.StatusConflict, "NO_RECEIPT", "確認待ちの領収書がありません"}
+		}
+		if n == 0 && recStatus == "rejected" {
+			if err := q.RejectPaperReceipt(r.Context(), id); err != nil { // 紙の原本に不備: 再提出（申請者が改めて管理者へ渡す）を求める
+				return err
+			}
 		}
 		if out, err = q.SetRequestStatusSimple(r.Context(), store.SetRequestStatusSimpleParams{ID: id, Status: string(to)}); err != nil {
 			return err

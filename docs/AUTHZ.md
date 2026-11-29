@@ -130,6 +130,10 @@
 | `assets.get` | GET | `/assets/{id}` | Member |
 | `assets.update` | PATCH | `/assets/{id}` | Admin |
 | `assets.users` | PUT | `/assets/{id}/users` | Admin |
+| `expense.transfers.create` | POST | `/expense/years/{id}/transfers` | Admin |
+| `expense.transfers.list` | GET | `/expense/years/{id}/transfers` | Admin |
+| `expense.paper.declare` | POST | `/expense/requests/{id}/paper-receipt` | 申請者本人 |
+| `expense.paper.received` | POST | `/expense/requests/{id}/paper-receipt/received` | Admin（自分の申請は不可） |
 | `expense.assist` | POST | `/expense/requests/{id}/assist` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.sync.status` | GET | `/expense/sync` | Admin |
 | `expense.sync.retry` | POST | `/expense/sync/{id}/retry` | Admin |
