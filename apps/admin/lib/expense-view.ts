@@ -9,6 +9,8 @@ export type ExpenseRequest = {
   quantity: number; unitPriceYen: number; shippingYen: number; discountYen: number; plannedTotalYen: number; actualTotalYen: number | null;
   reason: string; receiptConfirmed: boolean; reapprovalNeeded: boolean; purchasedOn: string | null; paperReceipt?: PaperReceipt;
   submittedAt: string | null; decidedAt: string | null; settledAt: string | null; version: number; createdAt: string; nextAction: string;
+  /** 商品画像（サーバーに保存したコピー。出典・利用条件の扱いつき）。無いときは空文字 */
+  imageMediaId?: string; imageSourceUrl?: string; imageNote?: string;
 };
 /** 紙の領収書: ""＝電子データ（または未申告）／promised＝紙で提出予定／received＝管理者が原本を受領 */
 export type PaperReceipt = "" | "promised" | "received";
@@ -31,7 +33,7 @@ export type Summary = {
   fiscalYear: { id: string; label: string }; budgetYen: number; purchasedYen: number; scheduledYen: number; unapprovedYen: number; remainingYen: number; afterScheduledYen: number;
   unsettledYen: number; unallocatedYen: number; receiptMissing: number; receiptPending: number; settlePending: number; consumptionRate: number;
   byCategory: Breakdown[]; byProject: Breakdown[];
-  byStatus?: ByStatus; categories?: CategoryBudget[]; monthly?: MonthlyAmount[]; transfers?: BudgetTransfer[]; recent?: RecentRequest[]; transferLimitPct?: number;
+  byStatus?: ByStatus; categories?: CategoryBudget[]; monthly?: MonthlyAmount[]; transfers?: BudgetTransfer[]; recent?: RecentRequest[]; transferLimitPct?: number; transferLimitBasis?: string;
 };
 /** 状態別の金額（二重計上なし）: 申請中・承認済み・購入済み（未精算）・精算済み */
 export type ByStatus = { submittedYen: number; approvedYen: number; purchasedYen: number; settledYen: number };

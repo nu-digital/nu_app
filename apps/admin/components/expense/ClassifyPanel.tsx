@@ -10,7 +10,8 @@ import Select from "@/components/ui/Select";
 import TextField from "@/components/ui/TextField";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { describe, listCategories, setItemImages, uploadMedia, type Category } from "@/lib/api";
+import MediaImg from "@/components/MediaImg";
+import { describe, listCategories, mediaUrl, setItemImages, uploadMedia, type Category } from "@/lib/api";
 import {
   ASSET_KINDS, CLASS_CHOICES, LICENSE_TYPES, classLabel, classifyRequest, getAdminRequest, isReceivedStatus, planFromRequest, planProblem, registerAsset, registerErrorText, registerInventory, suggestionView,
   type AssetKind, type Classification, type ClassKind, type LicenseType, type RegisterPlan,
@@ -65,11 +66,11 @@ export default function ClassifyPanel({ request, onChanged }: { request: Expense
   }, [choice]);
   // 申請の商品URLの画像（あれば）を、物品の写真の候補として出す。読み取れなくてもよい
   useEffect(() => {
-    if (choice !== "inventory" || !/^https?:\/\//i.test(request.url)) return;
+    if (choice !== "inventory" || request.imageMediaId || !/^https?:\/\//i.test(request.url)) return;
     let alive = true;
     readProduct(request.url).then((p) => alive && setImage(p.product?.imageUrl ?? "")).catch(() => undefined);
     return () => { alive = false; };
-  }, [choice, request.url]);
+  }, [choice, request.url, request.imageMediaId]);
 
   if (cls === undefined) return null;
   if (cls === null) return error ? <Notice kind="error">{error}</Notice> : null;
@@ -114,7 +115,20 @@ export default function ClassifyPanel({ request, onChanged }: { request: Expense
     const r = await registerInventory(request.id, { received: true, ...plan, categoryId, ...(existing ? { existingItemId: existing } : {}) });
     setDone({ kind: "item", id: r.itemId, added: r.kind === "added" });
     // 商品URLの画像を、新しい物品の写真にする（できなくても登録は完了している）
-    if (usePhoto && image && r.kind === "created") {
+    if (usePhoto && request.imageMediaId && r.kind === "created") {
+      // 申請に保存済みの画像（サーバー上のコピー）を引き継ぐ。ほかの人がアップロードした画像で拒否されたら、コピーを取り直して自分のものとして登録する
+      try {
+        try {
+          await setItemImages(r.itemId, [request.imageMediaId]);
+        } catch {
+          const blob = await (await fetch(mediaUrl(request.imageMediaId), { credentials: "same-origin" })).blob();
+          const media = await uploadMedia(new File([blob], "product", { type: blob.type }), "inventory");
+          await setItemImages(r.itemId, [media.id]);
+        }
+      } catch {
+        toast("error", "物品は登録しましたが、申請の商品画像は引き継げませんでした。物品の編集画面から写真を追加できます。");
+      }
+    } else if (usePhoto && image && r.kind === "created") {
       try {
         const blob = await (await fetch(productImageUrl(image), { credentials: "same-origin" })).blob();
         const media = await uploadMedia(new File([blob], "product", { type: blob.type }), "inventory");
@@ -191,7 +205,14 @@ export default function ClassifyPanel({ request, onChanged }: { request: Expense
               </div>
               <TextField id={`pl-loc-${request.id}`} label="保管場所" maxLength={50} value={plan.location} onChange={(v: string) => setP("location", v)} />
               <Textarea id={`pl-desc-${request.id}`} label="説明" rows={3} maxLength={1000} value={plan.description} onChange={(v) => setP("description", v)} />
-              {image && !existing && (
+              {request.imageMediaId && !existing && (
+                <label className="class-photo" data-testid="photo-from-request">
+                  <input type="checkbox" checked={usePhoto} onChange={(e) => setUsePhoto(e.target.checked)} />
+                  <MediaImg id={request.imageMediaId} className="class-photo-img" alt="申請に保存済みの商品画像" />
+                  申請に保存済みの商品画像を、物品の写真として引き継ぐ
+                </label>
+              )}
+              {!request.imageMediaId && image && !existing && (
                 <label className="class-photo" data-testid="photo-candidate">
                   <input type="checkbox" checked={usePhoto} onChange={(e) => setUsePhoto(e.target.checked)} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}

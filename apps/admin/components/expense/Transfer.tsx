@@ -10,13 +10,14 @@ import Select from "@/components/ui/Select";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { describe } from "@/lib/api";
+import { basisText } from "@/lib/expense-ops";
 import { createTransfer, isTransferLimit, transferErrorText, transferProblem, yen, type CategoryBudget } from "@/lib/expense";
 
 /**
  * 予算振替のフォーム（管理者）。カテゴリ間で予算枠を移す。履歴に残り、削除できない。
  * 上限（当初予算の30%・暫定）を超えると API が 422 TRANSFER_LIMIT を返す。内訳を見せ、確認のチェックを入れたときだけ再送する。
  */
-export default function TransferForm({ yearId, categories, targets, limitPct, onDone }: { yearId: string; categories: CategoryBudget[]; targets: { id: string; name: string }[]; limitPct: number; onDone: () => void }) {
+export default function TransferForm({ yearId, categories, targets, limitPct, basis, onDone }: { yearId: string; categories: CategoryBudget[]; targets: { id: string; name: string }[]; limitPct: number; basis?: string; onDone: () => void }) {
   const toast = useToast();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -79,7 +80,7 @@ export default function TransferForm({ yearId, categories, targets, limitPct, on
       <Textarea id="tf-reason" label="理由（履歴に残ります）" rows={2} maxLength={500} value={reason} onChange={setReason} />
       {error && <Notice kind="error">{error}</Notice>}
       <div className="expense-actions"><Button fullWidth={false} type="submit" disabled={busy}>予算を振り替える</Button></div>
-      <p className="hint" data-testid="transfer-note">振替の上限は、振替元の当初予算の{limitPct}％です。<strong>この上限は暫定の解釈です。制度上の確認が必要です。</strong>振替は取り消せず、すべて履歴に残ります。</p>
+      <p className="hint" data-testid="transfer-note">振替の上限: {basisText(basis, limitPct)}。<strong>この上限は暫定の解釈です。制度上の確認が必要です。</strong>振替は取り消せず、すべて履歴に残ります。</p>
 
       <Dialog open={over !== null} title="上限を超える振替です" onClose={() => setOver(null)}
         actions={<Button variant="danger" fullWidth={false} disabled={busy || !over?.checked} onClick={() => void send(true)}>上限を超えて振り替える</Button>}>
