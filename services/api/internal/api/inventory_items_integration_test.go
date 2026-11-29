@@ -89,7 +89,7 @@ func TestCreateItemValidation(t *testing.T) {
 	for name, body := range map[string]string{
 		"名前なし": `{"mode":"quantity"}`, "名前101字": `{"name":"` + strings.Repeat("a", 101) + `","mode":"quantity"}`, "方式なし": `{"name":"x"}`, "方式不正": `{"name":"x","mode":"both"}`,
 		"総数負": `{"name":"x","mode":"quantity","totalQuantity":-1}`, "総数過大": `{"name":"x","mode":"quantity","totalQuantity":100001}`,
-		"個体管理に総数": `{"name":"x","mode":"individual","totalQuantity":3}`, "説明長すぎ": `{"name":"x","mode":"quantity","description":"` + strings.Repeat("あ", 1001) + `"}`,
+		"個体管理（廃止）": `{"name":"x","mode":"individual"}`, "説明長すぎ": `{"name":"x","mode":"quantity","description":"` + strings.Repeat("あ", 1001) + `"}`,
 		"未知の項目": `{"name":"x","mode":"quantity","foo":1}`,
 	} {
 		if c, _ := e.newItem(admin, body); c != 422 && c != 400 {
@@ -99,8 +99,11 @@ func TestCreateItemValidation(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM inventory_items`); n != 0 {
 		t.Fatalf("拒否した入力で物品が作られた: %d", n)
 	}
-	if c, it := e.newItem(admin, `{"name":"  Pico  ","mode":"individual","category":"VR","location":"部室A"}`); c != 201 || it.Name != "Pico" || it.TotalQuantity != 0 || it.Available != 0 {
-		t.Fatalf("個体管理の作成: %d %+v", c, it)
+	if c, it := e.newItem(admin, `{"name":"  Pico  ","mode":"quantity","totalQuantity":2,"category":"VR","location":"部室A"}`); c != 201 || it.Name != "Pico" || it.TotalQuantity != 2 || it.Available != 2 {
+		t.Fatalf("数量管理の作成: %d %+v", c, it)
+	}
+	if c, _ := e.newItem(admin, `{"name":"x","mode":"individual"}`); c != 422 {
+		t.Errorf("個体管理は作れない（廃止）: %d", c)
 	}
 }
 
@@ -137,56 +140,29 @@ func TestAdjustTotalRequiresReasonAndRecordsHistory(t *testing.T) {
 	}
 }
 
-func TestUnitsForIndividualItemsOnly(t *testing.T) {
-	e, admin, _ := invSetup(t)
-	_, pico := e.newItem(admin, `{"name":"Pico","mode":"individual"}`)
+func TestIndividualModeRetired(t *testing.T) {
+	e, admin, member := invSetup(t)
 	_, cable := e.newItem(admin, `{"name":"ケーブル","mode":"quantity","totalQuantity":3}`)
-	rec := e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", `{"assetTag":"PICO-01","serialNumber":"SN123"}`)
-	if rec.Code != 201 {
-		t.Fatalf("個体登録: %d %s", rec.Code, rec.Body)
+	// 個体の登録は廃止（権限の検査のあと410）
+	if rec := e.as(admin, "POST", "/inventory/items/"+cable.ID+"/units", `{"assetTag":"X"}`); rec.Code != 410 {
+		t.Errorf("個体登録（廃止）: %d", rec.Code)
 	}
-	if rec := e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", `{"assetTag":"PICO-01"}`); rec.Code != 409 {
-		t.Errorf("管理番号の重複: %d", rec.Code)
+	if rec := e.as(member, "POST", "/inventory/items/"+cable.ID+"/units", `{"assetTag":"X"}`); rec.Code != 403 {
+		t.Errorf("Memberの個体登録: %d", rec.Code)
 	}
-	// 別の物品なら同じ管理番号でよい
-	_, pico2 := e.newItem(admin, `{"name":"Pico2","mode":"individual"}`)
-	if rec := e.as(admin, "POST", "/inventory/items/"+pico2.ID+"/units", `{"assetTag":"PICO-01"}`); rec.Code != 201 {
-		t.Errorf("別物品の同じ管理番号: %d", rec.Code)
+	// 管理方式を個体管理へは変えられない
+	if rec := e.as(admin, "PATCH", "/inventory/items/"+cable.ID, `{"mode":"individual"}`); rec.Code != 422 {
+		t.Errorf("方式変更（廃止）: %d", rec.Code)
 	}
-	if rec := e.as(admin, "POST", "/inventory/items/"+cable.ID+"/units", `{"assetTag":"X"}`); rec.Code != 409 {
-		t.Errorf("数量管理の物品への個体登録: %d", rec.Code)
-	}
-	for _, bad := range []string{`{}`, `{"assetTag":"  "}`, `{"assetTag":"` + strings.Repeat("a", 51) + `"}`} {
-		if rec := e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", bad); rec.Code != 422 {
-			t.Errorf("不正な管理番号 %s: %d", bad, rec.Code)
-		}
-	}
-	got := e.item(admin, pico.ID)
-	if got.UnitCount != 1 || got.Available != 1 || len(got.Units) != 1 || got.Units[0].AssetTag != "PICO-01" || got.Units[0].Loaned != nil {
-		t.Fatalf("個体の状況: %+v", got)
+	if n := e.count(`SELECT count(*) FROM inventory_units`); n != 0 {
+		t.Fatalf("個体が作られた: %d", n)
 	}
 }
 
-func TestModeChangeAndArchiveRules(t *testing.T) {
+func TestArchiveRules(t *testing.T) {
 	e, admin, _ := invSetup(t)
 	_, it := e.newItem(admin, `{"name":"x","mode":"quantity","totalQuantity":2}`)
-	// 履歴・個体が無ければ方式を変更できる（総数は0になる）
-	rec := e.as(admin, "PATCH", "/inventory/items/"+it.ID, `{"mode":"individual"}`)
-	var got itemOut
-	decode(t, rec, &got)
-	if rec.Code != 200 || got.Mode != "individual" || got.TotalQuantity != 0 {
-		t.Fatalf("方式変更: %d %+v", rec.Code, got)
-	}
-	e.as(admin, "POST", "/inventory/items/"+it.ID+"/units", `{"assetTag":"A1"}`)
-	// 個体があると方式は変更できない
-	if rec := e.as(admin, "PATCH", "/inventory/items/"+it.ID, `{"mode":"quantity"}`); rec.Code != 409 {
-		t.Errorf("個体がある物品の方式変更: %d", rec.Code)
-	}
-	// 数量管理でない物品に総数は指定できない
-	if rec := e.as(admin, "PATCH", "/inventory/items/"+it.ID, `{"totalQuantity":3,"reason":"x"}`); rec.Code != 422 {
-		t.Errorf("個体管理に総数: %d", rec.Code)
-	}
-	// 廃止すると一覧から消え、個体も登録できない。元に戻せる
+	// 廃止すると一覧から消える。元に戻せる
 	if rec := e.as(admin, "PATCH", "/inventory/items/"+it.ID, `{"archived":true}`); rec.Code != 200 {
 		t.Fatalf("廃止: %d", rec.Code)
 	}
@@ -194,9 +170,6 @@ func TestModeChangeAndArchiveRules(t *testing.T) {
 	decode(t, e.as(admin, "GET", "/inventory/items", ""), &lr)
 	if len(lr.Items) != 0 {
 		t.Fatal("廃止した物品が一覧に出る")
-	}
-	if rec := e.as(admin, "POST", "/inventory/items/"+it.ID+"/units", `{"assetTag":"A2"}`); rec.Code != 409 {
-		t.Errorf("廃止した物品への個体登録: %d", rec.Code)
 	}
 	if rec := e.as(admin, "PATCH", "/inventory/items/"+it.ID, `{"archived":false}`); rec.Code != 200 {
 		t.Errorf("廃止の取り消し: %d", rec.Code)
@@ -208,7 +181,7 @@ func TestListSearchCategoryAvailabilityAndPaging(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		e.newItem(admin, fmt.Sprintf(`{"name":"ケーブル%02d","mode":"quantity","totalQuantity":%d,"category":"ケーブル","location":"部室A"}`, i, i))
 	}
-	e.newItem(admin, `{"name":"Pico","mode":"individual","category":"VR","location":"部室B"}`)
+	e.newItem(admin, `{"name":"Pico","mode":"quantity","totalQuantity":0,"category":"VR","location":"部室B"}`)
 	get := func(q string) itemsResp {
 		rec := e.as(member, "GET", "/inventory/items"+q, "")
 		if rec.Code != 200 {

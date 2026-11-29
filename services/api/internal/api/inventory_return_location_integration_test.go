@@ -104,28 +104,16 @@ func TestInventoryLoanedFilterAndUnitLoanID(t *testing.T) {
 		t.Errorf("解除で全件: %s", got)
 	}
 	_ = free
-	// 個体管理: 貸出中の個体の詳細に loanId が出る（詳細画面から返却できる）
-	_, ind := e.newItem(admin, `{"name":"カメラ","mode":"individual"}`)
-	if rec := e.as(admin, "POST", "/inventory/items/"+ind.ID+"/units", `{"assetTag":"CAM-1"}`); rec.Code != 201 {
-		t.Fatalf("個体: %d %s", rec.Code, rec.Body)
-	}
-	d := e.item(admin, ind.ID)
-	var unit string
-	_ = unit
-	rec := e.as(admin, "GET", "/inventory/items/"+ind.ID, "")
-	var det struct{ Units []struct{ ID, LoanID string } }
-	_ = json.Unmarshal(rec.Body.Bytes(), &det)
-	if len(det.Units) != 1 || det.Units[0].LoanID != "" {
-		t.Fatalf("貸出前: %s", rec.Body)
-	}
-	_ = d
-	code, ln := e.loan(bs[0], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, ind.ID, det.Units[0].ID))
+	// 貸出中の貸出の loanId が詳細に出る（詳細画面から返却できる）
+	_, ind := e.newItem(admin, `{"name":"カメラ","mode":"quantity","totalQuantity":1}`)
+	code, ln := e.loan(bs[0], fmt.Sprintf(`{"itemId":%q,"quantity":1}`, ind.ID))
 	if code != 201 {
-		t.Fatalf("個体の貸出: %d", code)
+		t.Fatalf("貸出: %d", code)
 	}
-	rec = e.as(admin, "GET", "/inventory/items/"+ind.ID, "")
+	rec := e.as(admin, "GET", "/inventory/items/"+ind.ID, "")
+	var det struct{ Loans []struct{ ID string } }
 	_ = json.Unmarshal(rec.Body.Bytes(), &det)
-	if det.Units[0].LoanID != ln.ID {
-		t.Errorf("loanId: %q want %q", det.Units[0].LoanID, ln.ID)
+	if len(det.Loans) != 1 || det.Loans[0].ID != ln.ID {
+		t.Errorf("loanId: %s want %q", rec.Body, ln.ID)
 	}
 }

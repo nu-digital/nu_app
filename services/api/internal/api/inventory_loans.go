@@ -90,19 +90,8 @@ func (s *server) createLoan(w http.ResponseWriter, r *http.Request) {
 				return &errTx{http.StatusConflict, "INSUFFICIENT_STOCK", "残りは" + strconv.FormatInt(int64(it.TotalQuantity)-outstanding, 10) + "個です。それ以上は借りられません"}
 			}
 			qty = int32(*req.Quantity)
-		case "individual":
-			if req.Quantity != nil && *req.Quantity != 1 {
-				return invalid("個体管理の物品は1つずつ借ります")
-			}
-			if err := unitID.Scan(req.UnitID); err != nil || !unitID.Valid {
-				return invalid("借りる個体を指定してください")
-			}
-			if _, err := q.GetInventoryUnitForUpdate(r.Context(), store.GetInventoryUnitForUpdateParams{ID: unitID, ItemID: itemID}); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return &errTx{http.StatusNotFound, "NOT_FOUND", "見つかりません"}
-				}
-				return err
-			}
+		default:
+			return invalid("個体管理は廃止されました。物品は数量で借ります")
 		}
 		loan, err := q.CreateInventoryLoan(r.Context(), store.CreateInventoryLoanParams{ItemID: itemID, UnitID: unitID, BorrowerUserID: a.Identity.UserID, Quantity: qty, BorrowedAt: now})
 		if err != nil {

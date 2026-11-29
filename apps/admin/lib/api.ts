@@ -257,7 +257,7 @@ export async function listHistory(cursor?: string) {
 
 // --- 物品の管理（Admin/Owner。権限はAPIが強制する）---
 export type ItemInput = { name: string; description: string; categoryId: string; location: string };
-export async function createItem(b: ItemInput & { mode: "quantity" | "individual"; totalQuantity?: number }) {
+export async function createItem(b: ItemInput & { mode: "quantity"; totalQuantity?: number }) {
   return ok<Item>(await call("POST", "/inventory/items", b), 201);
 }
 export async function updateItem(id: string, b: Partial<ItemInput> & { totalQuantity?: number; reason?: string; archived?: boolean }) {
@@ -273,9 +273,6 @@ export async function deleteCategory(id: string, moveTo?: string): Promise<void>
 }
 /** 物品の画像を順序つきで置き換える（先頭がメイン。空で全部外す）。 */
 export const setItemImages = async (itemId: string, mediaIds: string[]) => ok<{ images: string[] }>(await call("PUT", `/inventory/items/${itemId}/images`, { mediaIds }), 200);
-export async function createUnit(itemId: string, assetTag: string, serialNumber?: string) {
-  return ok<ItemUnit>(await call("POST", `/inventory/items/${itemId}/units`, { assetTag, ...(serialNumber ? { serialNumber } : {}) }), 201);
-}
 /** 訂正。同じ`key`の再送は二重適用されない（フォームを開くたびに新しいキーを作る）。 */
 export async function createCorrection(key: string, b: { targetType: "loan" | "return"; targetId: string; kind: "adjust" | "void"; deltaQuantity?: number; reason: string }) {
   const r = await call("POST", "/admin/inventory/corrections", b, { "Idempotency-Key": key });

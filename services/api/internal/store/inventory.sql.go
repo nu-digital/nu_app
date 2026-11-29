@@ -788,7 +788,7 @@ WITH base AS (
   FROM inventory_items i
   WHERE i.archived_at IS NULL
 ), withavail AS (
-  SELECT id, name, description, category, location, cover_media_id, mode, total_quantity, archived_at, created_at, updated_at, category_id, outstanding, unit_count, units_available, mine, (CASE WHEN mode = 'quantity' THEN total_quantity - outstanding ELSE units_available END)::bigint AS available FROM base
+  SELECT id, name, description, category, location, cover_media_id, mode, total_quantity, archived_at, created_at, updated_at, category_id, outstanding, unit_count, units_available, mine, (total_quantity - outstanding)::bigint AS available FROM base
 )
 SELECT id, name, description, category, location, cover_media_id, mode, total_quantity, archived_at, created_at, updated_at, category_id, outstanding, unit_count, units_available, mine, available FROM withavail
 WHERE ($1::text = '' OR name ILIKE '%' || $1 || '%' ESCAPE '\' OR category ILIKE '%' || $1 || '%' ESCAPE '\' OR location ILIKE '%' || $1 || '%' ESCAPE '\' OR description ILIKE '%' || $1 || '%' ESCAPE '\')
@@ -917,7 +917,7 @@ SELECT l.id, l.quantity, l.borrowed_at, l.borrower_user_id, COALESCE(p.display_n
        (l.quantity - COALESCE((SELECT SUM(r.quantity) FROM inventory_returns_eff r WHERE r.loan_id = l.id), 0))::int AS outstanding
 FROM inventory_loans_eff l
 LEFT JOIN profiles p ON p.user_id = l.borrower_user_id
-WHERE l.item_id = $1 AND l.unit_id IS NULL
+WHERE l.item_id = $1
   AND l.quantity > COALESCE((SELECT SUM(r.quantity) FROM inventory_returns_eff r WHERE r.loan_id = l.id), 0)
 ORDER BY l.borrowed_at, l.id
 `
@@ -931,7 +931,7 @@ type ListItemLoansOutstandingRow struct {
 	Outstanding         int32
 }
 
-// 数量管理の物品の貸出中の一覧（貸出ごとの未返却数）。
+// 貸出中の一覧（貸出ごとの未返却数）。個体管理から移行した物品の貸出（unit_id付き・数量1）も含む。
 func (q *Queries) ListItemLoansOutstanding(ctx context.Context, itemID pgtype.UUID) ([]ListItemLoansOutstandingRow, error) {
 	rows, err := q.db.Query(ctx, listItemLoansOutstanding, itemID)
 	if err != nil {

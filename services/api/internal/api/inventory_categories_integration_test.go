@@ -135,7 +135,7 @@ func TestInventoryCategoryDelete(t *testing.T) {
 	if !other.System {
 		t.Fatal("「その他」はシステムカテゴリのはず")
 	}
-	_, it := e.newItem(admin, fmt.Sprintf(`{"name":"カメラ","mode":"individual","categoryId":%q}`, gear.ID))
+	_, it := e.newItem(admin, fmt.Sprintf(`{"name":"カメラ","mode":"quantity","totalQuantity":1,"categoryId":%q}`, gear.ID))
 	if rec := e.as(admin, "DELETE", "/inventory/categories/"+gear.ID+"?moveTo="+gear.ID, ""); rec.Code != 422 {
 		t.Errorf("自分自身への移動: %d", rec.Code)
 	}
@@ -333,20 +333,15 @@ func TestInventoryListMineAndSort(t *testing.T) {
 	admin, a, b := e.signIn("admin.example"), e.signIn("a.example"), e.signIn("b.example")
 	_, cable := e.newItem(admin, `{"name":"ケーブル","mode":"quantity","totalQuantity":10}`)
 	_, tab := e.newItem(admin, `{"name":"ペンタブ","mode":"quantity","totalQuantity":3}`)
-	_, cam := e.newItem(admin, `{"name":"カメラ","mode":"individual"}`)
-	e.as(admin, "POST", "/inventory/items/"+cam.ID+"/units", `{"assetTag":"CAM-1"}`)
+	_, cam := e.newItem(admin, `{"name":"カメラ","mode":"quantity","totalQuantity":1}`)
 	if c, _ := e.loan(a, fmt.Sprintf(`{"itemId":%q,"quantity":4}`, cable.ID)); c != 201 {
 		t.Fatalf("貸出: %d", c)
 	}
 	if c, _ := e.loan(b, fmt.Sprintf(`{"itemId":%q,"quantity":1}`, tab.ID)); c != 201 {
 		t.Fatalf("貸出: %d", c)
 	}
-	var unitID string
-	var camDetail struct{ Units []struct{ ID string } }
-	decode(t, e.as(a, "GET", "/inventory/items/"+cam.ID, ""), &camDetail)
-	unitID = camDetail.Units[0].ID
-	if c, _ := e.loan(a, fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, cam.ID, unitID)); c != 201 {
-		t.Fatalf("個体の貸出: %d", c)
+	if c, _ := e.loan(a, fmt.Sprintf(`{"itemId":%q,"quantity":1}`, cam.ID)); c != 201 {
+		t.Fatalf("貸出: %d", c)
 	}
 	type row struct {
 		ID           string

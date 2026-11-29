@@ -44,8 +44,6 @@ test("物品への登録: 受領の確認が必須・既存へ数量追加・二
   api(r, "POST", `/expense/requests/${approved}/transition`, "member", { to: "submitted" });
   api(r, "POST", `/expense/requests/${approved}/transition`, "admin", { to: "approved" });
   assert.equal(api(r, "POST", `/expense/requests/${approved}/register-inventory`, "admin", { received: true }).status, 409, "購入報告の前は登録できない");
-  const indiv = purchased(r, { title: "別の機材" });
-  assert.equal(api(r, "POST", `/expense/requests/${indiv}/register-inventory`, "admin", { received: true, existingItemId: "i-camera" }).status, 409, "個体管理には数量を追加できない");
 });
 
 test("デジタルアセット: 一覧は全員・登録/編集/利用者は管理者・人数超過は422 SEATS_EXCEEDED・秘密は返さない", () => {

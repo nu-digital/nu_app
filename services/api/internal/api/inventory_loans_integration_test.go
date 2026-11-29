@@ -5,6 +5,7 @@ package api_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -196,70 +197,67 @@ func TestProxyAndPartialReturn(t *testing.T) {
 	}
 }
 
-// シナリオ5: 個体管理の同じ個体は二重に貸出できない。同時要求でも成功は1件。返却すると再び借りられる。
-func TestIndividualUnitCannotBeLoanedTwice(t *testing.T) {
+// 個体管理から数量管理への移行（migration 00036。#248）: 個体数が総数になり、個体の貸出（unit_id付き）は
+// 数量1の貸出としてそのまま貸出中に数えられ、返却でき、履歴・個体の行は失われない。
+func TestLegacyIndividualItemsMigrateToQuantity(t *testing.T) {
 	e, admin, _ := invSetup(t)
-	m := borrowers(t, e, 8)
-	_, pico := e.newItem(admin, `{"name":"Pico","mode":"individual"}`)
-	var u1, u2 struct{ ID string }
-	decode(t, e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", `{"assetTag":"PICO-01"}`), &u1)
-	decode(t, e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", `{"assetTag":"PICO-02"}`), &u2)
-	c, l := e.loan(m[0], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u1.ID))
-	if c != 201 || l.UnitID == nil || l.Remaining != 1 {
-		t.Fatalf("個体の貸出: %d %+v", c, l)
-	}
-	if c, _ := e.loan(m[1], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u1.ID)); c != 409 {
-		t.Fatalf("貸出中の個体を二重に貸出できた: %d", c)
-	}
-	if got := e.item(m[1], pico.ID); got.Available != 1 || got.Units[0].Loaned == nil || got.Units[0].Loaned.BorrowerDisplayName != "借り手A" {
-		t.Fatalf("個体の状況: %+v", got)
-	}
-	// 同時に別の個体を8人が借りようとして、成功は1件
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	codes := make([]int, len(m))
-	for i := range m {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			<-start
-			codes[i], _ = e.loan(m[i], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u2.ID))
-		}(i)
-	}
-	close(start)
-	wg.Wait()
-	ok := 0
-	for _, c := range codes {
-		if c == 201 {
-			ok++
-		} else if c != 409 {
-			t.Fatalf("想定外: %v", codes)
+	m := borrowers(t, e, 3)
+	ctx := ctxBG()
+	var itemID, u1, u2, uid, loanID string
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.pool.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	if ok != 1 {
-		t.Fatalf("同時貸出の成功が%d件（1件のはず）: %v", ok, codes)
+	if err := e.pool.QueryRow(ctx, `SELECT id::text FROM users ORDER BY created_at LIMIT 1`).Scan(&uid); err != nil {
+		t.Fatal(err)
 	}
-	if n := e.count(`SELECT count(*) FROM inventory_loans WHERE unit_id=$1`, u2.ID); n != 1 {
-		t.Fatalf("個体の貸出行が%d件", n)
+	// 移行前の状態（個体管理・個体2つ・うち1つが貸出中・廃止した個体1つ）を直接つくる
+	if err := e.pool.QueryRow(ctx, `INSERT INTO inventory_items (name, mode) VALUES ('Pico','individual') RETURNING id::text`).Scan(&itemID); err != nil {
+		t.Fatal(err)
 	}
-	// 代理返却すると、再び借りられる
-	if c := e.ret(m[2], l.ID, ``); c != 200 {
-		t.Fatalf("個体の返却: %d", c)
+	e.pool.QueryRow(ctx, `INSERT INTO inventory_units (item_id, asset_tag) VALUES ($1,'PICO-01') RETURNING id::text`, itemID).Scan(&u1)
+	e.pool.QueryRow(ctx, `INSERT INTO inventory_units (item_id, asset_tag) VALUES ($1,'PICO-02') RETURNING id::text`, itemID).Scan(&u2)
+	exec(`INSERT INTO inventory_units (item_id, asset_tag, state, archived_at) VALUES ($1,'PICO-OLD','archived',now())`, itemID)
+	if err := e.pool.QueryRow(ctx, `INSERT INTO inventory_loans (item_id, unit_id, borrower_user_id, quantity) VALUES ($1,$2,$3,1) RETURNING id::text`, itemID, u1, uid).Scan(&loanID); err != nil {
+		t.Fatal(err)
 	}
-	if c, _ := e.loan(m[3], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u1.ID)); c != 201 {
-		t.Fatalf("返却後の再貸出: %d", c)
+	exec(`UPDATE inventory_units SET current_loan_id=$2 WHERE id=$1`, u1, loanID)
+
+	raw, err := os.ReadFile("../../../../db/migrations/00036_inventory_quantity_only.sql")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// 個体管理の検証: 数量指定・個体なし・他物品の個体・存在しない個体
-	_, other := e.newItem(admin, `{"name":"Pico2","mode":"individual"}`)
-	var ou struct{ ID string }
-	decode(t, e.as(admin, "POST", "/inventory/items/"+other.ID+"/units", `{"assetTag":"X1"}`), &ou)
-	for name, body := range map[string]string{
-		"個体なし": fmt.Sprintf(`{"itemId":%q}`, pico.ID), "数量2": fmt.Sprintf(`{"itemId":%q,"unitId":%q,"quantity":2}`, pico.ID, u1.ID),
-		"他物品の個体": fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, ou.ID), "存在しない個体": fmt.Sprintf(`{"itemId":%q,"unitId":"00000000-0000-0000-0000-000000000000"}`, pico.ID),
-	} {
-		if c, _ := e.loan(m[4], body); c == 201 {
-			t.Errorf("%s: 貸出できてしまった", name)
-		}
+	up := strings.Split(strings.SplitN(string(raw), "-- +goose Down", 2)[0], "-- +goose Up")[1]
+	exec(up)
+	exec(up) // 二度実行しても結果は変わらない（冪等）
+
+	got := e.item(admin, itemID)
+	if got.Mode != "quantity" || got.TotalQuantity != 2 || got.Outstanding != 1 || got.Available != 1 {
+		t.Fatalf("移行後の状況: %+v", got)
+	}
+	if n := e.count(`SELECT count(*) FROM inventory_units WHERE item_id=$1`, itemID); n != 3 {
+		t.Fatalf("個体の行が残っていない: %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM inventory_adjustments WHERE item_id=$1 AND before_quantity=0 AND after_quantity=2`, itemID); n != 1 {
+		t.Fatalf("移行の履歴: %d", n)
+	}
+	if len(got.Loans) != 1 || got.Loans[0].Quantity != 1 {
+		t.Fatalf("個体の貸出が貸出中に出ない: %+v", got.Loans)
+	}
+	// 移行後は数量で借りられ、残りを超えると拒否され、移行前の貸出を返却できる
+	if c, _ := e.loan(m[0], fmt.Sprintf(`{"itemId":%q,"quantity":1}`, itemID)); c != 201 {
+		t.Fatalf("移行後の貸出: %d", c)
+	}
+	if c, _ := e.loan(m[1], fmt.Sprintf(`{"itemId":%q,"quantity":1}`, itemID)); c != 409 {
+		t.Fatalf("残りを超えて借りられた: %d", c)
+	}
+	if c := e.ret(m[2], loanID, ``); c != 200 {
+		t.Fatalf("移行前の貸出の返却: %d", c)
+	}
+	if got := e.item(admin, itemID); got.Available != 1 || got.Outstanding != 1 {
+		t.Fatalf("返却後: %+v", got)
 	}
 }
 

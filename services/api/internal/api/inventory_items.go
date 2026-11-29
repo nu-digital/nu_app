@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/nu-digital/nu_app/services/api/internal/authz"
@@ -164,14 +163,11 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		req.Location, err = checkText(req.Location, "保管場所", 0, 50)
 	}
-	if err == nil && req.Mode != "quantity" && req.Mode != "individual" {
-		err = invalid("管理方式は quantity（数量管理）か individual（個体管理）を指定してください")
+	if err == nil && req.Mode != "quantity" {
+		err = invalid("管理方式は quantity（数量管理）だけです（個体管理は廃止されました）")
 	}
 	if err == nil && (req.TotalQuantity < 0 || req.TotalQuantity > maxQuantity) {
 		err = invalid("総数は0〜" + itoa(maxQuantity) + "で入力してください")
-	}
-	if err == nil && req.Mode == "individual" && req.TotalQuantity != 0 {
-		err = invalid("個体管理の物品は総数を指定せず、個体を登録してください")
 	}
 	if err != nil {
 		s.writeTxErr(w, r, err)
@@ -271,24 +267,7 @@ func (s *server) updateItem(w http.ResponseWriter, r *http.Request) {
 		}
 		mode := cur.Mode
 		if req.Mode.Set && req.Mode.Val != cur.Mode {
-			if req.Mode.Null || (req.Mode.Val != "quantity" && req.Mode.Val != "individual") {
-				return invalid("管理方式は quantity か individual を指定してください")
-			}
-			loans, err := q.ItemLoanCount(r.Context(), id)
-			if err != nil {
-				return err
-			}
-			units, err := q.CountItemUnits(r.Context(), id)
-			if err != nil {
-				return err
-			}
-			if loans > 0 || units > 0 {
-				return &errTx{http.StatusConflict, "MODE_LOCKED", "貸出の履歴や個体の登録がある物品は、管理方式を変更できません"}
-			}
-			mode = req.Mode.Val
-			if mode == "individual" {
-				p.TotalQuantity = 0
-			}
+			return invalid("管理方式は quantity（数量管理）だけです（個体管理は廃止されました）")
 		}
 		if req.TotalQuantity != nil {
 			if mode != "quantity" {
@@ -342,66 +321,14 @@ func (s *server) updateItem(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, out)
 }
 
-// createUnit は POST /inventory/items/{id}/units（Admin。個体管理の物品だけ）。
+// createUnit は POST /inventory/items/{id}/units。個体管理は廃止（#248）したので、権限を確認して 410 を返すだけ。
 func (s *server) createUnit(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.authorize(w, r, "inventory.units.create", authz.Resource{})
-	if !ok {
+	if _, ok := s.authorize(w, r, "inventory.units.create", authz.Resource{}); !ok {
 		return
 	}
-	id, ok := parseItemID(w, r)
-	if !ok {
-		return
-	}
-	var req struct {
-		AssetTag     string  `json:"assetTag"`
-		SerialNumber *string `json:"serialNumber"`
-	}
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	tag, err := checkText(req.AssetTag, "管理番号", 1, 50)
-	var serial pgtype.Text
-	if err == nil && req.SerialNumber != nil {
-		var sn string
-		if sn, err = checkText(*req.SerialNumber, "シリアル番号", 0, 100); err == nil && sn != "" {
-			serial = pgtype.Text{String: sn, Valid: true}
-		}
-	}
-	if err != nil {
-		s.writeTxErr(w, r, err)
-		return
-	}
-	var out unitView
-	err = s.inTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
-		it, err := q.GetInventoryItemForUpdate(r.Context(), id)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return &errTx{http.StatusNotFound, "NOT_FOUND", "見つかりません"}
-			}
-			return err
-		}
-		if it.Mode != "individual" {
-			return &errTx{http.StatusConflict, "WRONG_MODE", "個体を登録できるのは個体管理の物品だけです"}
-		}
-		if it.ArchivedAt.Valid {
-			return &errTx{http.StatusConflict, "ARCHIVED", "廃止した物品には個体を登録できません"}
-		}
-		u, err := q.CreateInventoryUnit(r.Context(), store.CreateInventoryUnitParams{ItemID: id, AssetTag: tag, SerialNumber: serial})
-		if err != nil {
-			var pe *pgconn.PgError
-			if errors.As(err, &pe) && pe.Code == "23505" {
-				return &errTx{http.StatusConflict, "TAG_TAKEN", "その管理番号は、この物品で既に使われています"}
-			}
-			return err
-		}
-		out = unitView{ID: u.ID.String(), AssetTag: u.AssetTag, SerialNumber: strPtr(u.SerialNumber), State: u.State}
-		return s.auditEvent(r.Context(), q, a.Identity.UserID, a.Identity.UserID, "inventory.unit_created", map[string]any{"itemId": id.String(), "unitId": u.ID.String()})
-	})
-	if err != nil {
-		s.writeTxErr(w, r, err)
-		return
-	}
-	httpx.JSON(w, http.StatusCreated, out)
+	// 個体管理は廃止（#248）。権限の検査のあとに案内だけ返す。
+	s.writeTxErr(w, r, &errTx{http.StatusGone, "UNITS_RETIRED", "個体管理は廃止されました。物品は数量で管理します"})
+	return
 }
 
 // listItems は GET /inventory/items（検索・カテゴリ・利用可否・ページング）。
@@ -522,40 +449,9 @@ func (s *server) getItem(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r)
 		return
 	}
-	units, err := q.ListItemUnits(r.Context(), id)
-	if err != nil {
-		s.internal(w, r)
-		return
-	}
-	active := int64(0)
-	var availableUnits, mineUnits int64
 	now := s.Now()
-	uv := make([]unitView, 0, len(units))
-	for _, u := range units {
-		v := unitView{ID: u.ID.String(), AssetTag: u.AssetTag, SerialNumber: strPtr(u.SerialNumber), State: u.State}
-		if u.State == "active" {
-			active++
-			if !u.CurrentLoanID.Valid {
-				availableUnits++
-			}
-		}
-		if u.CurrentLoanID.Valid {
-			v.LoanID = u.CurrentLoanID.String()
-		}
-		if u.CurrentLoanID.Valid && u.BorrowerUserID == a.Identity.UserID {
-			v.Mine = true
-			mineUnits++
-		}
-		if u.CurrentLoanID.Valid && u.LoanedAt.Valid {
-			v.Loaned = &loanedView{BorrowerDisplayName: u.BorrowerDisplayName, Since: u.LoanedAt.Time, ElapsedDays: elapsedDays(u.LoanedAt.Time, now)}
-		}
-		uv = append(uv, v)
-	}
-	view := itemFrom(it, outstanding, active)
-	if it.Mode == "individual" {
-		view.Available = availableUnits
-	}
-	view.BorrowedByMe = mineUnits
+	// 個体管理は廃止（#248）。units は互換のため空配列で返す。貸出中は loans（数量管理）から集計する。
+	view := itemFrom(it, outstanding, 0)
 	imgs, err := q.ListItemImages(r.Context(), id)
 	if err != nil {
 		s.internal(w, r)
@@ -583,5 +479,5 @@ func (s *server) getItem(w http.ResponseWriter, r *http.Request) {
 		Images []string              `json:"images"` // 物品の画像（メディアID。先頭がメイン）
 		Units  []unitView            `json:"units"`
 		Loans  []outstandingLoanView `json:"loans"`
-	}{view, images, uv, lv})
+	}{view, images, []unitView{}, lv})
 }

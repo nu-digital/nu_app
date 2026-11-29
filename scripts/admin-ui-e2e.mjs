@@ -459,9 +459,7 @@ export async function runAdminUiE2E(o) {
       await mk(bId, bName);
       const cable = `HDMIケーブル(${label})`, pico = `Pico(${label})`;
       const ci = await o.apiCall('POST', '/inventory/items', { body: { name: cable, category: 'ケーブル', location: '部室の棚', mode: 'quantity', totalQuantity: 5 }, ...own });
-      const pi = await o.apiCall('POST', '/inventory/items', { body: { name: pico, category: 'マイコン', location: '部室の箱', mode: 'individual' }, ...own });
-      await o.apiCall('POST', `/inventory/items/${pi.json.id}/units`, { body: { assetTag: `PICO-${label}-01` }, ...own });
-      await o.apiCall('POST', `/inventory/items/${pi.json.id}/units`, { body: { assetTag: `PICO-${label}-02` }, ...own });
+      const pi = await o.apiCall('POST', '/inventory/items', { body: { name: pico, category: 'マイコン', location: '部室の箱', mode: 'quantity', totalQuantity: 2 }, ...own });
 
       const ctxA = await browser.newContext({ viewport: { width, height }, locale: 'ja-JP', reducedMotion: 'reduce' });
       const pa = await ctxA.newPage();
@@ -521,15 +519,13 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] 返却場所を入力すると、物品の保管場所に反映される`, (await pb.getByTestId('item-location').innerText()) === `倉庫B(${label})`);
       check(`[${label}] 他人の貸出を代理で一部返却でき、残りが1になる`, /残り 1/.test(await pb.locator('.stock').innerText()) && /1個/.test(await pb.locator('li.item').filter({ hasText: aName }).innerText()));
 
-      // 個体管理: Aが個体1を借りる。同じ個体は他の人に借りるボタンが出ない
+      // 総数2の物品: Aが1個借りると、Bの画面には残り1個と貸出者が出る
       await pa.goto(`${adminUrl}/inventory/${pi.json.id}`);
-      const unit1 = pa.locator(`li.item[data-tag="PICO-${label}-01"]`);
-      await unit1.getByRole('button', { name: '借りる', exact: true }).click();
-      await pa.locator('.ui-toast.success').filter({ hasText: `PICO-${label}-01 を借りました` }).waitFor();
+      await pa.getByRole('button', { name: /個借りる$/ }).click();
+      await pa.locator('.ui-toast.success').filter({ hasText: '1個借りました' }).waitFor();
       await pb.goto(`${adminUrl}/inventory/${pi.json.id}`);
-      const u1b = pb.locator(`li.item[data-tag="PICO-${label}-01"]`);
-      await u1b.waitFor();
-      check(`[${label}] 貸出中の個体は借りた人が見え、借りるボタンが出ない`, (await u1b.getByRole('button', { name: '借りる', exact: true }).count()) === 0 && (await u1b.innerText()).includes(aName) && (await pb.locator(`li.item[data-tag="PICO-${label}-02"]`).getByRole('button', { name: '借りる', exact: true }).count()) === 1);
+      await pb.locator('.stock').waitFor();
+      check(`[${label}] 他の人が借りた分は残数に反映され、貸出者が見える`, /残り 1/.test(await pb.locator('.stock').innerText()) && (await pb.locator('li.item[data-loan]').filter({ hasText: aName }).count()) === 1);
 
       // 貸出中の一覧: 「自分だけ」と返却
       await pa.goto(`${adminUrl}/inventory/loans`);
@@ -543,22 +539,21 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] 貸出中の一覧に横溢れがない`, (await overflowOf(pa)) <= 0, `overflow=${await overflowOf(pa)}`);
       check(`[${label}] 貸出中の一覧の操作対象が44px以上`, (await smallOf(pa)) === 0, `small=${await smallOf(pa)}`);
       if (o.shotsDir) await pa.screenshot({ path: join(o.shotsDir, `${label}-inventory-loans.png`), fullPage: true });
-      await pa.locator('li.item[data-loan]').filter({ hasText: `PICO-${label}-01` }).getByRole('button', { name: '返却する' }).click();
+      await pa.locator('li.item[data-loan]').filter({ hasText: pico }).getByRole('button', { name: '返却する' }).click();
       await pa.locator('.notice.success').filter({ hasText: '返却しました' }).waitFor();
-      await pa.locator('li.item[data-loan]').filter({ hasText: `PICO-${label}-01` }).first().waitFor({ state: 'detached' });
-      check(`[${label}] 貸出中の一覧から個体を返却すると一覧から消える`, (await pa.locator('li.item[data-loan]').filter({ hasText: `PICO-${label}-01` }).count()) === 0);
+      await pa.locator('li.item[data-loan]').filter({ hasText: pico }).first().waitFor({ state: 'detached' });
+      check(`[${label}] 貸出中の一覧から返却すると一覧から消える`, (await pa.locator('li.item[data-loan]').filter({ hasText: pico }).count()) === 0);
 
-      // 個体管理の返却も、詳細画面からできる（別の画面へ移動しない）
+      // 返却は詳細画面からもできる（別の画面へ移動しない）。返却場所が保管場所になる
       await pa.goto(`${adminUrl}/inventory/${pi.json.id}`);
-      const unit2 = pa.locator(`li.item[data-tag="PICO-${label}-02"]`);
-      await unit2.getByRole('button', { name: '借りる', exact: true }).click();
-      await pa.locator('.ui-toast.success').filter({ hasText: `PICO-${label}-02 を借りました` }).waitFor();
-      await unit2.getByRole('button', { name: '返す', exact: true }).click();
+      await pa.getByRole('button', { name: /個借りる$/ }).click();
+      await pa.locator('.ui-toast.success').filter({ hasText: '1個借りました' }).waitFor();
+      await pa.locator('.my-loans').getByRole('button', { name: '返す', exact: true }).click();
       await pa.getByRole('dialog').getByLabel('返却場所').fill(`棚Z(${label})`);
       await pa.getByRole('dialog').getByRole('button', { name: '返却する' }).click();
       await pa.locator('.ui-toast.success').filter({ hasText: '返却しました' }).waitFor();
-      await unit2.getByRole('button', { name: '借りる', exact: true }).waitFor();
-      check(`[${label}] 個体も詳細画面から返却でき、返却場所が保管場所になる`, (await pa.getByTestId('item-location').innerText()) === `棚Z(${label})`);
+      await pa.getByTestId('item-location').filter({ hasText: `棚Z(${label})` }).waitFor();
+      check(`[${label}] 詳細画面から返却でき、返却場所が保管場所になる`, (await pa.getByTestId('item-location').innerText()) === `棚Z(${label})`);
 
       // 状態の絞り込み（貸出可能／貸出中／自分が借りている）。解除で全件
       await pa.goto(`${adminUrl}/inventory`);
@@ -618,28 +613,17 @@ export async function runAdminUiE2E(o) {
       await page.getByRole('button', { name: '登録する' }).click();
       await page.locator('.ui-toast.success').filter({ hasText: `「${qn}」を登録しました` }).waitFor();
       await page.getByLabel('名前（必須）').fill(inn);
-      await page.getByLabel('管理方式').selectOption('individual');
-      check(`[${label}] 個体管理を選ぶと総数の入力が消える`, (await page.getByLabel('総数').count()) === 0);
+      check(`[${label}] 管理方式の選択は無い（数量管理に統一）`, (await page.getByLabel('管理方式').count()) === 0);
+      await page.getByLabel('総数').fill('2');
       await page.getByRole('button', { name: '登録する' }).click();
       await page.locator('.ui-toast.success').filter({ hasText: `「${inn}」を登録しました` }).waitFor();
       check(`[${label}] 物品の管理に横溢れがない`, (await overflowOf(page)) <= 0, `overflow=${await overflowOf(page)}`);
       check(`[${label}] 物品の管理の操作対象が44px以上`, (await smallOf(page)) === 0, `small=${await smallOf(page)}`);
       if (o.shotsDir) await page.screenshot({ path: join(o.shotsDir, `${label}-inventory-admin.png`), fullPage: true });
 
-      // 個体を登録する
-      await page.locator(`li.item[data-name="${inn}"]`).getByRole('link', { name: '編集・個体' }).click();
-      await page.getByRole('heading', { level: 1, name: inn }).waitFor();
-      await page.getByLabel('管理番号（必須）').fill(`CAM-${label}-01`);
-      await page.getByRole('button', { name: '個体を登録する' }).click();
-      await page.locator(`li.item[data-tag="CAM-${label}-01"]`).waitFor();
-      await page.getByLabel('管理番号（必須）').fill(`CAM-${label}-01`);
-      await page.getByRole('button', { name: '個体を登録する' }).click();
-      await page.locator('.notice.error').waitFor();
-      check(`[${label}] 同じ管理番号の個体は登録できず、案内が出る`, (await page.locator(`li.item[data-tag="CAM-${label}-01"]`).count()) === 1 && (await page.locator('.notice.error').innerText()).length > 10);
-
       // 総数の変更: 理由が空だと押せない。貸出中より少ない総数は拒否される
       await page.goto(`${adminUrl}/admin/inventory`);
-      await page.locator(`li.item[data-name="${qn}"]`).getByRole('link', { name: '編集・個体' }).click();
+      await page.locator(`li.item[data-name="${qn}"]`).getByRole('link', { name: '編集', exact: true }).click();
       await page.getByRole('heading', { level: 1, name: qn }).waitFor();
       const qid = page.url().split('/').pop();
       const lr = await o.apiCall('POST', '/inventory/loans', { body: { itemId: qid, quantity: 3 }, ...mem });
