@@ -42,6 +42,8 @@ type Config struct {
 	ExpenseAIMonthlyLimitUSD     float64
 	// ぬると会計のAI補助が合算で使う月額の予算（ドル。既定60。ぬるの予算と揃える）。
 	AISharedMonthlyLimitUSD float64
+	// 購入報告から領収書が未提出のまま何日たったら管理者に知らせるか（0＝無効。大学の提出期限が未確認のため既定は無効）。
+	ReceiptPendingDays int
 }
 
 // Load は環境変数を読む。DATABASE_URL と APP_BASE_URL は必須（未設定なら起動しない）。
@@ -108,6 +110,13 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, errors.New("AI_SHARED_MONTHLY_LIMIT_USD は0より大きい数値にしてください")
 		}
 		c.AISharedMonthlyLimitUSD = f
+	}
+	if v := strings.TrimSpace(getenv("EXPENSE_RECEIPT_PENDING_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 365 {
+			return Config{}, errors.New("EXPENSE_RECEIPT_PENDING_DAYS は0〜365の整数にしてください")
+		}
+		c.ReceiptPendingDays = n
 	}
 	c.MediaDir = strings.TrimSpace(getenv("MEDIA_DIR"))
 	if c.MediaDir != "" && !strings.HasPrefix(c.MediaDir, "/") {

@@ -122,6 +122,8 @@
 | `expense.requests.update` | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.requests.transition` | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） |
 | `expense.summary` | GET | `/expense/summary` | Admin |
+| `expense.integrity.status` | GET | `/expense/integrity` | Admin |
+| `expense.integrity.run` | POST | `/expense/integrity/run` | Admin |
 | `expense.classify` | POST | `/expense/requests/{id}/classify` | Admin |
 | `expense.register_inventory` | POST | `/expense/requests/{id}/register-inventory` | Admin |
 | `expense.register_asset` | POST | `/expense/requests/{id}/register-asset` | Admin |

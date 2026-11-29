@@ -60,6 +60,8 @@ services:
       GOOGLE_OAUTH_REFRESH_TOKEN: ${GOOGLE_OAUTH_REFRESH_TOKEN:-}
       DRIVE_RECEIPTS_ROOT_FOLDER_ID: ${DRIVE_RECEIPTS_ROOT_FOLDER_ID:-}
       SHEETS_LEDGER_ID: ${SHEETS_LEDGER_ID:-}
+      # 購入報告から領収書が未提出のまま何日たったら管理者に知らせるか（0＝無効。大学の提出期限が未確認のため既定は無効）
+      EXPENSE_RECEIPT_PENDING_DAYS: ${EXPENSE_RECEIPT_PENDING_DAYS:-0}
       # 申請のAI補助（Claude）。**ぬると同じAPIキー・同じ月額予算（既定$60）を合算で使う**（使用量はぬるの台帳 agent.api_usage に記録。docs/design/phase3-accounting.md §20）。
       # EXPENSE_AI_API_KEY を設定しなければ、ぬるのキー（NUL_ANTHROPIC_API_KEY）を共通で使う。どちらも空なら無効。
       EXPENSE_AI_API_KEY: ${EXPENSE_AI_API_KEY:-${NUL_ANTHROPIC_API_KEY:-}}

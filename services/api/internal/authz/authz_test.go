@@ -147,6 +147,8 @@ var wantNoRelation = map[string][]string{
 	"expense.paper.declare":       nil,
 	"expense.paper.received":      adminUp,
 	"expense.sync.status":         adminUp,
+	"expense.integrity.status":    adminUp,
+	"expense.integrity.run":       adminUp,
 	"expense.sync.retry":          adminUp,
 	"expense.product.info":        memberUp,
 	"expense.product.image":       memberUp,

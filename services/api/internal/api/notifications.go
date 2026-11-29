@@ -34,6 +34,8 @@ const (
 	EventReceiptSubmitted = "expense.receipt_submitted" // 領収書の提出・差し替え
 	EventReceiptDecided   = "expense.receipt_decided"   // 領収書の確認・差し戻し
 	EventSyncFailed       = "expense.sync_failed"       // 台帳（Google Sheets）への同期の競合・失敗
+	EventAssetExpiring    = "asset.expiring"            // デジタルアセットの契約期限
+	EventIntegrity        = "expense.integrity"         // 整合性のチェックで見つかった問題
 )
 
 // NotificationPayload は通知本文の材料。**機密を入れない**（学生証番号・大学メール・氏名・最寄り駅・token・訂正の理由）。
@@ -103,6 +105,8 @@ var eventLabels = map[string]string{
 	EventReceiptSubmitted:  "会計: 領収書の提出・差し替え",
 	EventReceiptDecided:    "会計: 領収書の確認・差し戻し",
 	EventSyncFailed:        "会計: 台帳（Sheets）の同期の競合・失敗",
+	EventAssetExpiring:     "アセット: 契約期限が近い・過ぎている",
+	EventIntegrity:         "会計: 整合性のチェックで問題を発見",
 }
 
 func toSettingView(r store.NotificationSetting) settingView {

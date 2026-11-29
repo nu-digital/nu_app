@@ -366,6 +366,25 @@ type FiscalYear struct {
 	TransferLimitPct int32
 }
 
+type IntegrityIssue struct {
+	ID         int64
+	Kind       string
+	RefID      string
+	Detail     string
+	FirstSeen  pgtype.Timestamptz
+	LastSeen   pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+}
+
+type IntegrityRun struct {
+	ID              int64
+	At              pgtype.Timestamptz
+	ReceiptsChecked int32
+	DriveChecked    bool
+	NewIssues       int32
+	OpenIssues      int32
+}
+
 type InventoryAdjustment struct {
 	ID             pgtype.UUID
 	ItemID         pgtype.UUID
