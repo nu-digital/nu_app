@@ -110,7 +110,7 @@ function AdminInventory() {
               <li key={it.id} className="item admin-item" data-name={it.name}>
                 <div className="admin-item-thumb">{it.photoMediaId ? <MediaImg id={it.photoMediaId} lazy /> : <span aria-hidden="true">{Array.from(it.name)[0]}</span>}</div>
                 <div className="grow"><strong>{it.name}</strong><div className="user-id">{it.category} ・ 総数{it.totalQuantity}個 ・ 貸出中{it.outstanding}個</div></div>
-                <Button variant="default" fullWidth={false} href={`/admin/inventory/${it.id}`}>編集・個体</Button>
+                <Button variant="default" fullWidth={false} href={`/admin/inventory/${it.id}`}>編集</Button>
               </li>
             ))}
           </ul>
