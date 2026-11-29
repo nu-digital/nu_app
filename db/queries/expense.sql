@@ -221,3 +221,54 @@ SELECT * FROM inventory_categories WHERE name = $1;
 
 -- name: UpdateTransferPolicy :one
 UPDATE fiscal_years SET transfer_limit_pct = $2, transfer_limit_basis = $3 WHERE id = $1 RETURNING *;
+
+-- name: ListBuyerAliases :many
+SELECT name, user_id FROM buyer_aliases;
+
+-- name: UpsertBuyerAlias :exec
+INSERT INTO buyer_aliases (name, user_id, linked_by) VALUES ($1, $2, $3)
+ON CONFLICT (name) DO UPDATE SET user_id = EXCLUDED.user_id, linked_by = EXCLUDED.linked_by, linked_at = now();
+
+-- name: DeleteBuyerAlias :exec
+DELETE FROM buyer_aliases WHERE name = $1;
+
+-- 台帳から取り込んだ購入履歴を、購入者名ごとにまとめる（未紐付け＝requester_idがNULL）。未精算の金額も含める
+-- name: LegacyBuyerSummary :many
+SELECT legacy_buyer_name AS name, (requester_id IS NULL)::boolean AS unlinked, count(*)::bigint AS n,
+       COALESCE(sum(COALESCE(actual_total_yen, planned_total_yen)) FILTER (WHERE status IN ('purchased','receipt_submitted','receipt_verified','settled')), 0)::bigint AS purchased_yen,
+       COALESCE(sum(COALESCE(actual_total_yen, planned_total_yen)) FILTER (WHERE status IN ('purchased','receipt_submitted','receipt_verified')), 0)::bigint AS unsettled_yen
+FROM expense_requests WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name IS NOT NULL AND legacy_buyer_name <> ''
+GROUP BY legacy_buyer_name, (requester_id IS NULL) ORDER BY unsettled_yen DESC, legacy_buyer_name;
+
+-- name: LinkLegacyBuyer :execrows
+UPDATE expense_requests SET requester_id = $2, version = version + 1, updated_at = now() WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1 AND requester_id IS NULL;
+
+-- name: UnlinkLegacyBuyer :execrows
+UPDATE expense_requests SET requester_id = NULL, version = version + 1, updated_at = now() WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1 AND requester_id IS NOT NULL;
+
+-- name: ListLegacyRequestIDsByBuyer :many
+SELECT id FROM expense_requests WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1;
+
+-- 購入者別の未精算（購入済み・領収書未確認・未精算）。紐付け済み・未紐付けの両方。購入者のアカウントが停止していても失われない
+-- name: UnsettledByBuyer :many
+SELECT COALESCE(r.requester_id::text, '')::text AS user_id, COALESCE(p.display_name, '')::text AS display_name, COALESCE(u.status, '')::text AS user_status,
+       COALESCE(NULLIF(r.legacy_buyer_name, ''), '')::text AS legacy_name, count(*)::bigint AS n,
+       COALESCE(sum(COALESCE(r.actual_total_yen, r.planned_total_yen)), 0)::bigint AS unsettled_yen
+FROM expense_requests r LEFT JOIN users u ON u.id = r.requester_id LEFT JOIN profiles p ON p.user_id = r.requester_id
+WHERE r.fiscal_year_id = $1 AND r.status IN ('purchased','receipt_submitted','receipt_verified')
+GROUP BY r.requester_id, p.display_name, u.status, r.legacy_buyer_name ORDER BY unsettled_yen DESC;
+
+-- name: CreateImportJob :one
+INSERT INTO import_jobs (kind, mode, input_hash, started_by) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: FinishImportJob :exec
+UPDATE import_jobs SET status = $2, report = $3, finished_at = now() WHERE id = $1;
+
+-- name: GetImportJob :one
+SELECT * FROM import_jobs WHERE id = $1;
+
+-- name: ListImportJobs :many
+SELECT * FROM import_jobs ORDER BY started_at DESC LIMIT 20;
+
+-- name: HasCleanDryRun :one
+SELECT EXISTS (SELECT 1 FROM import_jobs WHERE kind = $1 AND input_hash = $2 AND mode = 'dry_run' AND status = 'done' AND started_at > now() - interval '24 hours' AND COALESCE((report->>'problems')::int, 0) = 0);

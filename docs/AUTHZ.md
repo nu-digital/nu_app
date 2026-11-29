@@ -122,6 +122,13 @@
 | `expense.requests.update` | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.requests.transition` | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） |
 | `expense.summary` | GET | `/expense/summary` | Admin |
+| `expense.buyers.list` | GET | `/expense/legacy-buyers` | Admin |
+| `expense.buyers.link` | POST | `/expense/legacy-buyers/link` | Admin |
+| `expense.buyers.unlink` | POST | `/expense/legacy-buyers/unlink` | Admin |
+| `expense.unsettled` | GET | `/expense/unsettled` | Admin |
+| `expense.imports.create` | POST | `/expense/imports` | Admin |
+| `expense.imports.list` | GET | `/expense/imports` | Admin |
+| `expense.imports.get` | GET | `/expense/imports/{id}` | Admin |
 | `expense.integrity.status` | GET | `/expense/integrity` | Admin |
 | `expense.integrity.run` | POST | `/expense/integrity/run` | Admin |
 | `expense.years.transfer_policy` | PATCH | `/expense/years/{id}/transfer-policy` | Admin / Owner |

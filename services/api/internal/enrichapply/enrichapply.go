@@ -51,8 +51,9 @@ type Fetcher interface {
 
 // Options は実行の設定。
 type Options struct {
-	AsLoginID string // 記録に残す有効なAdmin/Ownerのログインid
-	Apply     bool   // falseならdry-run（最後までやって巻き戻す）
+	AsLoginID string      // 記録に残す有効なAdmin/Ownerのログインid
+	ActorID   pgtype.UUID // AsLoginIDの代わりに、操作した管理者のユーザーIDを直接渡す（管理画面から実行するとき）
+	Apply     bool        // falseならdry-run（最後までやって巻き戻す）
 }
 
 // Report は結果。
@@ -91,7 +92,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, ms *media.Store, f Fetcher, en
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := store.New(tx)
 	var actor pgtype.UUID
-	if err := tx.QueryRow(ctx, `SELECT u.id FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role IN ('admin','owner') WHERE u.login_id = $1 AND u.status = 'active' LIMIT 1`, o.AsLoginID).Scan(&actor); err != nil {
+	if o.ActorID.Valid {
+		actor = o.ActorID
+	} else if err := tx.QueryRow(ctx, `SELECT u.id FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role IN ('admin','owner') WHERE u.login_id = $1 AND u.status = 'active' LIMIT 1`, o.AsLoginID).Scan(&actor); err != nil {
 		return rep, errors.New("--as は有効なAdmin/Ownerのログインidを指定してください")
 	}
 	var stored []string // ロールバックしたとき、保存した画像のファイルを消す

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -40,6 +41,7 @@ type Options struct {
 	YearLabel string            // 購入日が無い・年度外の行に使う年度（任意）
 	BuyerMap  map[string]string // 購入者名 → ログインID
 	Apply     bool              // falseならdry-run（最後までやってROLLBACK）
+	ActorID   pgtype.UUID       // AsLoginIDの代わりに、操作した管理者のユーザーIDを直接渡す（管理画面から実行するとき）
 	Expect    *int64            // 任意: 購入済額の合計がこの値と違えば何も書かずに失敗（既存シートの正しい合計との突き合わせ）
 }
 
@@ -70,7 +72,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, items []Item, planProblems []s
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var actor string
-	if err := tx.QueryRow(ctx, `SELECT u.id::text FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role IN ('admin','owner')
+	if o.ActorID.Valid {
+		actor = o.ActorID.String()
+	} else if err := tx.QueryRow(ctx, `SELECT u.id::text FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role IN ('admin','owner')
 	  WHERE u.login_id = $1 AND u.status = 'active' LIMIT 1`, o.AsLoginID).Scan(&actor); err != nil {
 		return rep, errors.New("--as は有効なAdmin/Ownerのログインidを指定してください")
 	}
@@ -88,6 +92,16 @@ func Run(ctx context.Context, pool *pgxpool.Pool, items []Item, planProblems []s
 	}
 	rows.Close()
 	users := map[string]string{}
+	// 管理画面で対応付けた購入者名（別名）は自動で使う。アカウントが無い購入者は、名前を保持したまま未紐付けで取り込む
+	if ar, err := tx.Query(ctx, `SELECT name, user_id::text FROM buyer_aliases`); err == nil {
+		for ar.Next() {
+			var n, id string
+			if ar.Scan(&n, &id) == nil {
+				users[n] = id
+			}
+		}
+		ar.Close()
+	}
 	for name, login := range o.BuyerMap {
 		var id string
 		if err := tx.QueryRow(ctx, `SELECT id::text FROM users WHERE login_id = $1`, login).Scan(&id); err == nil {

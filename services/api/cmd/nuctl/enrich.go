@@ -15,7 +15,7 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/safefetch"
 )
 
-// nuctl apply-enrichment: 調査済みの商品情報（docs/import/2026-ledger-enrichment.json）を、取り込み済みの台帳の購入申請に反映し、物品管理・デジタルアセット管理へ登録する。
+// nuctl apply-enrichment: 調査済みの商品情報（services/api/internal/enrichdata/ledger-2026.json）を、取り込み済みの台帳の購入申請に反映し、物品管理・デジタルアセット管理へ登録する。
 //
 //	nuctl apply-enrichment --file enrichment.json --as <Adminのログインid> [--apply]
 //

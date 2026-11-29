@@ -35,7 +35,7 @@
 4. バックアップの確認（DBのバックアップ＋**取り込み元のシートをxlsxで保存**）。
 
 ## 4b. 商品情報の補完（2026-11-29追記）
-調査結果は `docs/import/2026-ledger-enrichment.json`（63品名。確認済み37・暫定13・未設定13・画像43）。取り込み（下の手順）の**あとに**、`apply-enrichment`で反映する（dry-run既定）。実データのdry-run: 物品 新規28・既存へ数量追加1・デジタルアセット41・画像43。詳細は [design §24](../design/phase3-accounting.md)。
+調査結果は `services/api/internal/enrichdata/ledger-2026.json`（63品名。確認済み37・暫定13・未設定13・画像43）。取り込み（下の手順）の**あとに**、`apply-enrichment`で反映する（dry-run既定）。実データのdry-run: 物品 新規28・既存へ数量追加1・デジタルアセット41・画像43。詳細は [design §24](../design/phase3-accounting.md)。
 ```
 docker compose ... run --rm -v /srv/nu_app/import:/import:ro --entrypoint /nuctl api apply-enrichment --file /import/2026-ledger-enrichment.json --as <Adminのログインid>
 # dry-runの結果を確認して、問題なければ --apply を付ける。画像の取得にはVPSから外部サイトへの通信と MEDIA_DIR が必要
@@ -51,3 +51,6 @@ docker compose -f /srv/nu_app/compose.prod.yaml run --rm -v /srv/nu_app/import:/
 # 問題が無ければ、同じコマンドに --apply を付ける。再実行しても重複しない
 ```
 実際のパス・イメージ名は [RUNBOOK](../RUNBOOK.md) の構成に合わせて調整する（`/nuctl`はAPIイメージに入っている）。取り込み後は、管理画面で未確認フラグの行を確認・補完し、予算ダッシュボードの数値が436,516円（購入済み）になることを確認する。
+
+## 管理画面からの実行（#240。CLIの代わり）
+`POST /expense/imports`（管理者）で、台帳CSV（シートからダウンロードした読み取り専用のコピー）を渡して実行する。年度`2026年度`・`skipBlankStatus: true`・`expectPurchasedYen: 436516`・`mode: auto`。保留になったら報告（`GET /expense/imports/{id}`）の理由を確認する。続けて`kind: enrichment`で商品情報を反映。購入者は`/expense/legacy-buyers`で、アカウントができた人から一括で紐付ける。詳細は [design §27](../design/phase3-accounting.md)。
