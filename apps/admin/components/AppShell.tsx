@@ -1,47 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 
-import AppHeader from "@/components/AppHeader";
-import { fetchMe, logout, type Me } from "@/lib/api";
+import { useMe } from "@/components/PortalShell";
+import type { Me } from "@/lib/api";
 
-/** ログイン必須の画面の共通枠（ヘッダー・ログアウト）。未ログインならログイン画面へ送る。 */
+/**
+ * 各ページの「ログイン中のメンバーを使う」ための薄い部品。ヘッダー・ログイン確認は (portal)/layout.tsx の PortalShell が1回だけ行う
+ * （ここではもう取り直さない。機能の切り替えでヘッダーが再描画されない）。
+ */
 export default function AppShell({ children }: { children: (me: Me) => ReactNode }) {
-  const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    fetchMe()
-      .then((m) => {
-        if (!alive) return;
-        if (!m) router.replace("/login");
-        else setMe(m);
-      })
-      .catch(() => alive && router.replace("/login"));
-    return () => {
-      alive = false;
-    };
-  }, [router]);
-
-  if (!me) return <main aria-busy="true" />;
-  return (
-    <>
-      <AppHeader
-        displayName={me.user.displayName}
-        busy={busy}
-        onLogout={async () => {
-          setBusy(true);
-          try {
-            await logout();
-          } finally {
-            router.replace("/login");
-          }
-        }}
-      />
-      {children(me)}
-    </>
-  );
+  return <>{children(useMe())}</>;
 }
