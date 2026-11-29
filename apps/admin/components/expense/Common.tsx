@@ -26,6 +26,8 @@ export function ExpenseNav({ admin }: { admin: boolean }) {
           { href: "/expense/admin", label: "承認・確認", on: path === "/expense/admin" },
           { href: "/expense/admin/summary", label: "予算", on: path.startsWith("/expense/admin/summary") },
           { href: "/expense/admin/sync", label: "台帳の同期", on: path.startsWith("/expense/admin/sync") },
+          { href: "/expense/admin/import", label: "取り込み", on: path.startsWith("/expense/admin/import") },
+          { href: "/expense/admin/buyers", label: "購入者", on: path.startsWith("/expense/admin/buyers") },
           { href: "/expense/admin/integrity", label: "整合性", on: path.startsWith("/expense/admin/integrity") },
           { href: "/expense/admin/settings", label: "会計の設定", on: path.startsWith("/expense/admin/settings") },
         ]
