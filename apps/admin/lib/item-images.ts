@@ -1,24 +1,18 @@
 import { setItemImages, uploadMedia } from "./api";
 
+export { checkImageFile, MAX_IMAGE_BYTES } from "./image-files";
+
 /** 画像の編集中の1枚。既存（メディアID）か、これからアップロードするファイル（プレビュー用のURLつき）。 */
 export type ImageEntry =
   | { key: string; kind: "existing"; mediaId: string }
   | { key: string; kind: "new"; file: File; previewUrl: string };
 
 export const MAX_ITEM_IMAGES = 8;
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 let seq = 0;
 export const newKey = () => `img-${++seq}`;
 
 export const fromExisting = (ids: string[]): ImageEntry[] => ids.map((mediaId) => ({ key: newKey(), kind: "existing" as const, mediaId }));
-
-/** 画像ファイルの簡易検査（本当の検査・再エンコードはAPI）。問題があれば利用者向けの文言を返す。 */
-export function checkImageFile(f: File): string | null {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) return `「${f.name}」は使えない形式です（JPEG・PNG・WebPのみ）。`;
-  if (f.size > MAX_IMAGE_BYTES) return `「${f.name}」が大きすぎます（10MiBまで）。`;
-  return null;
-}
 
 /**
  * 編集した画像の並びを保存する: 新しいファイルを順にアップロードし、メディアIDの並びで置き換える。
