@@ -44,7 +44,7 @@ func (q *Queries) AddToAllocation(ctx context.Context, arg AddToAllocationParams
 
 const createDigitalAsset = `-- name: CreateDigitalAsset :one
 INSERT INTO digital_assets (name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name
 `
 
 type CreateDigitalAssetParams struct {
@@ -104,6 +104,10 @@ func (q *Queries) CreateDigitalAsset(ctx context.Context, arg CreateDigitalAsset
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
 	)
 	return i, err
 }
@@ -111,7 +115,7 @@ func (q *Queries) CreateDigitalAsset(ctx context.Context, arg CreateDigitalAsset
 const createExpenseRequest = `-- name: CreateExpenseRequest :one
 INSERT INTO expense_requests (fiscal_year_id, kind, requester_id, category_id, purpose_kind, project_id, title, vendor, url,
   quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, reason, receipt_confirmed)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type CreateExpenseRequestParams struct {
@@ -198,6 +202,7 @@ func (q *Queries) CreateExpenseRequest(ctx context.Context, arg CreateExpenseReq
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -343,7 +348,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 
 const declarePaperReceipt = `-- name: DeclarePaperReceipt :one
 UPDATE expense_requests SET paper_receipt = 'promised', version = version + 1, updated_at = now()
-WHERE id = $1 AND status = 'purchased' AND paper_receipt IS NULL RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+WHERE id = $1 AND status = 'purchased' AND paper_receipt IS NULL RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 func (q *Queries) DeclarePaperReceipt(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -394,6 +399,7 @@ func (q *Queries) DeclarePaperReceipt(ctx context.Context, id pgtype.UUID) (Expe
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -504,8 +510,45 @@ func (q *Queries) FiscalYearForDate(ctx context.Context, startsOn pgtype.Date) (
 	return i, err
 }
 
+const getAssetByRequestForUpdate = `-- name: GetAssetByRequestForUpdate :one
+SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name FROM digital_assets WHERE request_id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetAssetByRequestForUpdate(ctx context.Context, requestID pgtype.UUID) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, getAssetByRequestForUpdate, requestID)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ImageMediaID,
+		&i.ImageSourceUrl,
+		&i.ImageNote,
+		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
+	)
+	return i, err
+}
+
 const getDigitalAsset = `-- name: GetDigitalAsset :one
-SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status FROM digital_assets WHERE id = $1
+SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name FROM digital_assets WHERE id = $1
 `
 
 func (q *Queries) GetDigitalAsset(ctx context.Context, id pgtype.UUID) (DigitalAsset, error) {
@@ -533,12 +576,16 @@ func (q *Queries) GetDigitalAsset(ctx context.Context, id pgtype.UUID) (DigitalA
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
 	)
 	return i, err
 }
 
 const getDigitalAssetByRequest = `-- name: GetDigitalAssetByRequest :one
-SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status FROM digital_assets WHERE request_id = $1
+SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name FROM digital_assets WHERE request_id = $1
 `
 
 func (q *Queries) GetDigitalAssetByRequest(ctx context.Context, requestID pgtype.UUID) (DigitalAsset, error) {
@@ -566,12 +613,16 @@ func (q *Queries) GetDigitalAssetByRequest(ctx context.Context, requestID pgtype
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
 	)
 	return i, err
 }
 
 const getExpenseRequest = `-- name: GetExpenseRequest :one
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status FROM expense_requests WHERE id = $1
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id FROM expense_requests WHERE id = $1
 `
 
 func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -622,12 +673,13 @@ func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (Expens
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
 
 const getExpenseRequestForUpdate = `-- name: GetExpenseRequestForUpdate :one
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status FROM expense_requests WHERE id = $1 FOR UPDATE
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id FROM expense_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetExpenseRequestForUpdate(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -678,6 +730,7 @@ func (q *Queries) GetExpenseRequestForUpdate(ctx context.Context, id pgtype.UUID
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -804,6 +857,31 @@ func (q *Queries) HasCleanDryRun(ctx context.Context, arg HasCleanDryRunParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const insertAssetHistory = `-- name: InsertAssetHistory :exec
+INSERT INTO asset_change_history (asset_id, actor_id, field, before, after, note) VALUES ($1,$2,$3,$4,$5,$6)
+`
+
+type InsertAssetHistoryParams struct {
+	AssetID pgtype.UUID
+	ActorID pgtype.UUID
+	Field   string
+	Before  string
+	After   string
+	Note    string
+}
+
+func (q *Queries) InsertAssetHistory(ctx context.Context, arg InsertAssetHistoryParams) error {
+	_, err := q.db.Exec(ctx, insertAssetHistory,
+		arg.AssetID,
+		arg.ActorID,
+		arg.Field,
+		arg.Before,
+		arg.After,
+		arg.Note,
+	)
+	return err
 }
 
 const insertAssetUser = `-- name: InsertAssetUser :exec
@@ -1057,6 +1135,71 @@ func (q *Queries) ListActiveInventoryNames(ctx context.Context) ([]ListActiveInv
 	return items, nil
 }
 
+const listActiveUserIDs = `-- name: ListActiveUserIDs :many
+SELECT u.id FROM users u WHERE u.status = 'active' ORDER BY u.id
+`
+
+func (q *Queries) ListActiveUserIDs(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listActiveUserIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllAssetUsers = `-- name: ListAllAssetUsers :many
+SELECT u.asset_id, u.user_id, COALESCE(p.display_name, '') AS display_name, p.avatar_media_id, u.project_id, COALESCE(pr.name, '') AS project_name
+FROM digital_asset_users u LEFT JOIN profiles p ON p.user_id = u.user_id LEFT JOIN projects pr ON pr.id = u.project_id ORDER BY u.asset_id, display_name
+`
+
+type ListAllAssetUsersRow struct {
+	AssetID       pgtype.UUID
+	UserID        pgtype.UUID
+	DisplayName   string
+	AvatarMediaID pgtype.UUID
+	ProjectID     pgtype.UUID
+	ProjectName   string
+}
+
+func (q *Queries) ListAllAssetUsers(ctx context.Context) ([]ListAllAssetUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAllAssetUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAllAssetUsersRow{}
+	for rows.Next() {
+		var i ListAllAssetUsersRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.UserID,
+			&i.DisplayName,
+			&i.AvatarMediaID,
+			&i.ProjectID,
+			&i.ProjectName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllocations = `-- name: ListAllocations :many
 SELECT a.fiscal_year_id, a.category_id, a.amount_yen, a.initial_yen, c.name AS category_name
 FROM budget_allocations a JOIN expense_categories c ON c.id = a.category_id
@@ -1086,6 +1229,47 @@ func (q *Queries) ListAllocations(ctx context.Context, fiscalYearID pgtype.UUID)
 			&i.AmountYen,
 			&i.InitialYen,
 			&i.CategoryName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssetHistory = `-- name: ListAssetHistory :many
+SELECT h.at, COALESCE(p.display_name, '') AS actor_name, h.field, h.before, h.after, h.note
+FROM asset_change_history h LEFT JOIN profiles p ON p.user_id = h.actor_id WHERE h.asset_id = $1 ORDER BY h.id DESC
+`
+
+type ListAssetHistoryRow struct {
+	At        pgtype.Timestamptz
+	ActorName string
+	Field     string
+	Before    string
+	After     string
+	Note      string
+}
+
+func (q *Queries) ListAssetHistory(ctx context.Context, assetID pgtype.UUID) ([]ListAssetHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listAssetHistory, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetHistoryRow{}
+	for rows.Next() {
+		var i ListAssetHistoryRow
+		if err := rows.Scan(
+			&i.At,
+			&i.ActorName,
+			&i.Field,
+			&i.Before,
+			&i.After,
+			&i.Note,
 		); err != nil {
 			return nil, err
 		}
@@ -1248,8 +1432,11 @@ func (q *Queries) ListBuyerAliases(ctx context.Context) ([]ListBuyerAliasesRow, 
 }
 
 const listDigitalAssets = `-- name: ListDigitalAssets :many
-SELECT a.id, a.name, a.kind, a.vendor, a.url, a.license_type, a.seats, a.purchased_on, a.price_yen, a.expires_on, a.auto_renew, a.purchased_by, a.request_id, a.note, a.created_by, a.created_at, a.updated_at, a.image_media_id, a.image_source_url, a.image_note, a.enrichment_status, COALESCE(p.display_name, '') AS purchaser_name, (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
-FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by ORDER BY a.name
+SELECT a.id, a.name, a.kind, a.vendor, a.url, a.license_type, a.seats, a.purchased_on, a.price_yen, a.expires_on, a.auto_renew, a.purchased_by, a.request_id, a.note, a.created_by, a.created_at, a.updated_at, a.image_media_id, a.image_source_url, a.image_note, a.enrichment_status, a.usage_scope, a.scope_project_id, a.manager_id, a.legacy_buyer_name, COALESCE(p.display_name, '') AS purchaser_name, p.avatar_media_id AS purchaser_avatar,
+       COALESCE(mp.display_name, '') AS manager_name, mp.avatar_media_id AS manager_avatar,
+       COALESCE(sp.name, '') AS scope_project_name,
+       (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
+FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by LEFT JOIN profiles mp ON mp.user_id = a.manager_id LEFT JOIN projects sp ON sp.id = a.scope_project_id ORDER BY a.name
 `
 
 type ListDigitalAssetsRow struct {
@@ -1274,7 +1461,15 @@ type ListDigitalAssetsRow struct {
 	ImageSourceUrl   pgtype.Text
 	ImageNote        pgtype.Text
 	EnrichmentStatus pgtype.Text
+	UsageScope       string
+	ScopeProjectID   pgtype.UUID
+	ManagerID        pgtype.UUID
+	LegacyBuyerName  pgtype.Text
 	PurchaserName    string
+	PurchaserAvatar  pgtype.UUID
+	ManagerName      string
+	ManagerAvatar    pgtype.UUID
+	ScopeProjectName string
 	UserCount        int32
 }
 
@@ -1309,7 +1504,15 @@ func (q *Queries) ListDigitalAssets(ctx context.Context) ([]ListDigitalAssetsRow
 			&i.ImageSourceUrl,
 			&i.ImageNote,
 			&i.EnrichmentStatus,
+			&i.UsageScope,
+			&i.ScopeProjectID,
+			&i.ManagerID,
+			&i.LegacyBuyerName,
 			&i.PurchaserName,
+			&i.PurchaserAvatar,
+			&i.ManagerName,
+			&i.ManagerAvatar,
+			&i.ScopeProjectName,
 			&i.UserCount,
 		); err != nil {
 			return nil, err
@@ -1401,7 +1604,7 @@ func (q *Queries) ListExpenseHistory(ctx context.Context, requestID pgtype.UUID)
 }
 
 const listExpenseRequests = `-- name: ListExpenseRequests :many
-SELECT r.id, r.seq, r.fiscal_year_id, r.kind, r.status, r.requester_id, r.category_id, r.purpose_kind, r.project_id, r.title, r.vendor, r.url, r.quantity, r.unit_price_yen, r.shipping_yen, r.discount_yen, r.planned_total_yen, r.actual_total_yen, r.reason, r.receipt_confirmed, r.rules_ack, r.reapproval_needed, r.submitted_at, r.decided_at, r.decided_by, r.purchased_on, r.settled_at, r.legacy_row_key, r.legacy_buyer_name, r.legacy_receipt_note, r.legacy_sheet_total_yen, r.legacy_flags, r.version, r.created_at, r.updated_at, r.paper_receipt, r.paper_received_by, r.paper_received_at, r.classification, r.register_plan, r.image_media_id, r.image_source_url, r.image_note, r.enrichment_status, COALESCE(p.display_name, '') AS requester_name
+SELECT r.id, r.seq, r.fiscal_year_id, r.kind, r.status, r.requester_id, r.category_id, r.purpose_kind, r.project_id, r.title, r.vendor, r.url, r.quantity, r.unit_price_yen, r.shipping_yen, r.discount_yen, r.planned_total_yen, r.actual_total_yen, r.reason, r.receipt_confirmed, r.rules_ack, r.reapproval_needed, r.submitted_at, r.decided_at, r.decided_by, r.purchased_on, r.settled_at, r.legacy_row_key, r.legacy_buyer_name, r.legacy_receipt_note, r.legacy_sheet_total_yen, r.legacy_flags, r.version, r.created_at, r.updated_at, r.paper_receipt, r.paper_received_by, r.paper_received_at, r.classification, r.register_plan, r.image_media_id, r.image_source_url, r.image_note, r.enrichment_status, r.manager_id, COALESCE(p.display_name, '') AS requester_name
 FROM expense_requests r LEFT JOIN profiles p ON p.user_id = r.requester_id
 WHERE r.fiscal_year_id = $1 AND ($2::uuid IS NULL OR r.requester_id = $2) AND ($3::text = '' OR r.status = $3)
 ORDER BY r.created_at DESC LIMIT 500
@@ -1458,6 +1661,7 @@ type ListExpenseRequestsRow struct {
 	ImageSourceUrl      pgtype.Text
 	ImageNote           pgtype.Text
 	EnrichmentStatus    pgtype.Text
+	ManagerID           pgtype.UUID
 	RequesterName       string
 }
 
@@ -1515,6 +1719,7 @@ func (q *Queries) ListExpenseRequests(ctx context.Context, arg ListExpenseReques
 			&i.ImageSourceUrl,
 			&i.ImageNote,
 			&i.EnrichmentStatus,
+			&i.ManagerID,
 			&i.RequesterName,
 		); err != nil {
 			return nil, err
@@ -1702,7 +1907,7 @@ func (q *Queries) ListLegacyRequestIDsByBuyer(ctx context.Context, legacyBuyerNa
 }
 
 const listLegacyRequestsByTitle = `-- name: ListLegacyRequestsByTitle :many
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status FROM expense_requests WHERE legacy_row_key IS NOT NULL AND title = $1 ORDER BY created_at, seq
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id FROM expense_requests WHERE legacy_row_key IS NOT NULL AND title = $1 ORDER BY created_at, seq
 `
 
 func (q *Queries) ListLegacyRequestsByTitle(ctx context.Context, title string) ([]ExpenseRequest, error) {
@@ -1759,6 +1964,7 @@ func (q *Queries) ListLegacyRequestsByTitle(ctx context.Context, title string) (
 			&i.ImageSourceUrl,
 			&i.ImageNote,
 			&i.EnrichmentStatus,
+			&i.ManagerID,
 		); err != nil {
 			return nil, err
 		}
@@ -1886,6 +2092,63 @@ func (q *Queries) LockFiscalYear(ctx context.Context, id pgtype.UUID) (FiscalYea
 	return i, err
 }
 
+const lockRequestForBuyer = `-- name: LockRequestForBuyer :one
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id FROM expense_requests WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRequestForBuyer(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
+	row := q.db.QueryRow(ctx, lockRequestForBuyer, id)
+	var i ExpenseRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Seq,
+		&i.FiscalYearID,
+		&i.Kind,
+		&i.Status,
+		&i.RequesterID,
+		&i.CategoryID,
+		&i.PurposeKind,
+		&i.ProjectID,
+		&i.Title,
+		&i.Vendor,
+		&i.Url,
+		&i.Quantity,
+		&i.UnitPriceYen,
+		&i.ShippingYen,
+		&i.DiscountYen,
+		&i.PlannedTotalYen,
+		&i.ActualTotalYen,
+		&i.Reason,
+		&i.ReceiptConfirmed,
+		&i.RulesAck,
+		&i.ReapprovalNeeded,
+		&i.SubmittedAt,
+		&i.DecidedAt,
+		&i.DecidedBy,
+		&i.PurchasedOn,
+		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PaperReceipt,
+		&i.PaperReceivedBy,
+		&i.PaperReceivedAt,
+		&i.Classification,
+		&i.RegisterPlan,
+		&i.ImageMediaID,
+		&i.ImageSourceUrl,
+		&i.ImageNote,
+		&i.EnrichmentStatus,
+		&i.ManagerID,
+	)
+	return i, err
+}
+
 const monthlyExpenses = `-- name: MonthlyExpenses :many
 SELECT to_char(COALESCE(purchased_on::timestamptz, created_at) AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM') AS month,
        COALESCE(sum(COALESCE(actual_total_yen, planned_total_yen)), 0)::bigint AS amount_yen, count(*)::bigint AS n
@@ -1933,7 +2196,7 @@ func (q *Queries) NextReceiptSeq(ctx context.Context, requestID pgtype.UUID) (in
 
 const receivePaperReceipt = `-- name: ReceivePaperReceipt :one
 UPDATE expense_requests SET paper_receipt = 'received', paper_received_by = $2, paper_received_at = now(), status = 'receipt_submitted', version = version + 1, updated_at = now()
-WHERE id = $1 AND status = 'purchased' RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+WHERE id = $1 AND status = 'purchased' RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type ReceivePaperReceiptParams struct {
@@ -1989,6 +2252,7 @@ func (q *Queries) ReceivePaperReceipt(ctx context.Context, arg ReceivePaperRecei
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -2047,6 +2311,55 @@ func (q *Queries) RejectPaperReceipt(ctx context.Context, id pgtype.UUID) error 
 	return err
 }
 
+const setAssetBuyer = `-- name: SetAssetBuyer :one
+UPDATE digital_assets SET purchased_by = $2, legacy_buyer_name = $3, manager_id = $4, updated_at = now() WHERE id = $1 RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name
+`
+
+type SetAssetBuyerParams struct {
+	ID              pgtype.UUID
+	PurchasedBy     pgtype.UUID
+	LegacyBuyerName pgtype.Text
+	ManagerID       pgtype.UUID
+}
+
+func (q *Queries) SetAssetBuyer(ctx context.Context, arg SetAssetBuyerParams) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, setAssetBuyer,
+		arg.ID,
+		arg.PurchasedBy,
+		arg.LegacyBuyerName,
+		arg.ManagerID,
+	)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ImageMediaID,
+		&i.ImageSourceUrl,
+		&i.ImageNote,
+		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
+	)
+	return i, err
+}
+
 const setAssetImage = `-- name: SetAssetImage :exec
 UPDATE digital_assets SET image_media_id = $2, image_source_url = $3, image_note = $4, enrichment_status = $5, updated_at = now() WHERE id = $1
 `
@@ -2094,8 +2407,51 @@ func (q *Queries) SetAssetImageIfEmpty(ctx context.Context, arg SetAssetImageIfE
 	return result.RowsAffected(), nil
 }
 
+const setAssetScope = `-- name: SetAssetScope :one
+UPDATE digital_assets SET usage_scope = $2, scope_project_id = $3, updated_at = now() WHERE id = $1 RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name
+`
+
+type SetAssetScopeParams struct {
+	ID             pgtype.UUID
+	UsageScope     string
+	ScopeProjectID pgtype.UUID
+}
+
+func (q *Queries) SetAssetScope(ctx context.Context, arg SetAssetScopeParams) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, setAssetScope, arg.ID, arg.UsageScope, arg.ScopeProjectID)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ImageMediaID,
+		&i.ImageSourceUrl,
+		&i.ImageNote,
+		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
+	)
+	return i, err
+}
+
 const setClassification = `-- name: SetClassification :one
-UPDATE expense_requests SET classification = $2, register_plan = $3, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+UPDATE expense_requests SET classification = $2, register_plan = $3, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type SetClassificationParams struct {
@@ -2152,6 +2508,7 @@ func (q *Queries) SetClassification(ctx context.Context, arg SetClassificationPa
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -2160,7 +2517,7 @@ const setExpenseRequestStatus = `-- name: SetExpenseRequestStatus :one
 UPDATE expense_requests SET status = $2, submitted_at = COALESCE($3, submitted_at), decided_at = COALESCE($4, decided_at),
   decided_by = COALESCE($5, decided_by), purchased_on = COALESCE($6, purchased_on), actual_total_yen = COALESCE($7, actual_total_yen),
   reapproval_needed = $8, settled_at = COALESCE($9, settled_at), version = version + 1, updated_at = now()
-WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type SetExpenseRequestStatusParams struct {
@@ -2233,6 +2590,7 @@ func (q *Queries) SetExpenseRequestStatus(ctx context.Context, arg SetExpenseReq
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -2258,8 +2616,77 @@ func (q *Queries) SetReceiptStatus(ctx context.Context, arg SetReceiptStatusPara
 	return err
 }
 
+const setRequestBuyer = `-- name: SetRequestBuyer :one
+UPDATE expense_requests SET requester_id = $2, legacy_buyer_name = $3, manager_id = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
+`
+
+type SetRequestBuyerParams struct {
+	ID              pgtype.UUID
+	RequesterID     pgtype.UUID
+	LegacyBuyerName pgtype.Text
+	ManagerID       pgtype.UUID
+}
+
+func (q *Queries) SetRequestBuyer(ctx context.Context, arg SetRequestBuyerParams) (ExpenseRequest, error) {
+	row := q.db.QueryRow(ctx, setRequestBuyer,
+		arg.ID,
+		arg.RequesterID,
+		arg.LegacyBuyerName,
+		arg.ManagerID,
+	)
+	var i ExpenseRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Seq,
+		&i.FiscalYearID,
+		&i.Kind,
+		&i.Status,
+		&i.RequesterID,
+		&i.CategoryID,
+		&i.PurposeKind,
+		&i.ProjectID,
+		&i.Title,
+		&i.Vendor,
+		&i.Url,
+		&i.Quantity,
+		&i.UnitPriceYen,
+		&i.ShippingYen,
+		&i.DiscountYen,
+		&i.PlannedTotalYen,
+		&i.ActualTotalYen,
+		&i.Reason,
+		&i.ReceiptConfirmed,
+		&i.RulesAck,
+		&i.ReapprovalNeeded,
+		&i.SubmittedAt,
+		&i.DecidedAt,
+		&i.DecidedBy,
+		&i.PurchasedOn,
+		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PaperReceipt,
+		&i.PaperReceivedBy,
+		&i.PaperReceivedAt,
+		&i.Classification,
+		&i.RegisterPlan,
+		&i.ImageMediaID,
+		&i.ImageSourceUrl,
+		&i.ImageNote,
+		&i.EnrichmentStatus,
+		&i.ManagerID,
+	)
+	return i, err
+}
+
 const setRequestEnrichment = `-- name: SetRequestEnrichment :one
-UPDATE expense_requests SET url = $2, enrichment_status = $3, classification = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+UPDATE expense_requests SET url = $2, enrichment_status = $3, classification = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type SetRequestEnrichmentParams struct {
@@ -2322,12 +2749,13 @@ func (q *Queries) SetRequestEnrichment(ctx context.Context, arg SetRequestEnrich
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
 
 const setRequestImage = `-- name: SetRequestImage :one
-UPDATE expense_requests SET image_media_id = $2, image_source_url = $3, image_note = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+UPDATE expense_requests SET image_media_id = $2, image_source_url = $3, image_note = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type SetRequestImageParams struct {
@@ -2390,12 +2818,13 @@ func (q *Queries) SetRequestImage(ctx context.Context, arg SetRequestImageParams
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
 
 const setRequestStatusSimple = `-- name: SetRequestStatusSimple :one
-UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type SetRequestStatusSimpleParams struct {
@@ -2451,6 +2880,7 @@ func (q *Queries) SetRequestStatusSimple(ctx context.Context, arg SetRequestStat
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }
@@ -2549,7 +2979,7 @@ func (q *Queries) UnsettledByBuyer(ctx context.Context, fiscalYearID pgtype.UUID
 
 const updateDigitalAsset = `-- name: UpdateDigitalAsset :one
 UPDATE digital_assets SET name = $2, kind = $3, vendor = $4, url = $5, license_type = $6, seats = $7, purchased_on = $8, price_yen = $9, expires_on = $10, auto_renew = $11, note = $12, updated_at = now()
-WHERE id = $1 RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status
+WHERE id = $1 RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status, usage_scope, scope_project_id, manager_id, legacy_buyer_name
 `
 
 type UpdateDigitalAssetParams struct {
@@ -2605,6 +3035,10 @@ func (q *Queries) UpdateDigitalAsset(ctx context.Context, arg UpdateDigitalAsset
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.UsageScope,
+		&i.ScopeProjectID,
+		&i.ManagerID,
+		&i.LegacyBuyerName,
 	)
 	return i, err
 }
@@ -2613,7 +3047,7 @@ const updateExpenseRequestDraft = `-- name: UpdateExpenseRequestDraft :one
 UPDATE expense_requests SET category_id = $2, purpose_kind = $3, project_id = $4, title = $5, vendor = $6, url = $7,
   quantity = $8, unit_price_yen = $9, shipping_yen = $10, discount_yen = $11, planned_total_yen = $12, reason = $13,
   receipt_confirmed = $14, version = version + 1, updated_at = now()
-WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status
+WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, paper_receipt, paper_received_by, paper_received_at, classification, register_plan, image_media_id, image_source_url, image_note, enrichment_status, manager_id
 `
 
 type UpdateExpenseRequestDraftParams struct {
@@ -2696,6 +3130,7 @@ func (q *Queries) UpdateExpenseRequestDraft(ctx context.Context, arg UpdateExpen
 		&i.ImageSourceUrl,
 		&i.ImageNote,
 		&i.EnrichmentStatus,
+		&i.ManagerID,
 	)
 	return i, err
 }

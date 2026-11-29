@@ -135,8 +135,40 @@ INSERT INTO expense_inventory_links (request_id, item_id, kind, quantity, regist
 SELECT id, name, category FROM inventory_items WHERE archived_at IS NULL;
 
 -- name: ListDigitalAssets :many
-SELECT a.*, COALESCE(p.display_name, '') AS purchaser_name, (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
-FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by ORDER BY a.name;
+SELECT a.*, COALESCE(p.display_name, '') AS purchaser_name, p.avatar_media_id AS purchaser_avatar,
+       COALESCE(mp.display_name, '') AS manager_name, mp.avatar_media_id AS manager_avatar,
+       COALESCE(sp.name, '') AS scope_project_name,
+       (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
+FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by LEFT JOIN profiles mp ON mp.user_id = a.manager_id LEFT JOIN projects sp ON sp.id = a.scope_project_id ORDER BY a.name;
+
+-- name: ListAllAssetUsers :many
+SELECT u.asset_id, u.user_id, COALESCE(p.display_name, '') AS display_name, p.avatar_media_id, u.project_id, COALESCE(pr.name, '') AS project_name
+FROM digital_asset_users u LEFT JOIN profiles p ON p.user_id = u.user_id LEFT JOIN projects pr ON pr.id = u.project_id ORDER BY u.asset_id, display_name;
+
+-- name: SetAssetScope :one
+UPDATE digital_assets SET usage_scope = $2, scope_project_id = $3, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: SetAssetBuyer :one
+UPDATE digital_assets SET purchased_by = $2, legacy_buyer_name = $3, manager_id = $4, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: InsertAssetHistory :exec
+INSERT INTO asset_change_history (asset_id, actor_id, field, before, after, note) VALUES ($1,$2,$3,$4,$5,$6);
+
+-- name: ListAssetHistory :many
+SELECT h.at, COALESCE(p.display_name, '') AS actor_name, h.field, h.before, h.after, h.note
+FROM asset_change_history h LEFT JOIN profiles p ON p.user_id = h.actor_id WHERE h.asset_id = $1 ORDER BY h.id DESC;
+
+-- name: ListActiveUserIDs :many
+SELECT u.id FROM users u WHERE u.status = 'active' ORDER BY u.id;
+
+-- name: SetRequestBuyer :one
+UPDATE expense_requests SET requester_id = $2, legacy_buyer_name = $3, manager_id = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: LockRequestForBuyer :one
+SELECT * FROM expense_requests WHERE id = $1 FOR UPDATE;
+
+-- name: GetAssetByRequestForUpdate :one
+SELECT * FROM digital_assets WHERE request_id = $1 FOR UPDATE;
 
 -- name: GetDigitalAsset :one
 SELECT * FROM digital_assets WHERE id = $1;

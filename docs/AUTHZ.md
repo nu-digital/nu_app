@@ -142,6 +142,9 @@
 | `assets.get` | GET | `/assets/{id}` | Member |
 | `assets.update` | PATCH | `/assets/{id}` | Admin |
 | `assets.users` | PUT | `/assets/{id}/users` | Admin |
+| `assets.assign` | POST | `/assets/{id}/assign-members` | Admin |
+| `assets.buyer` | PATCH | `/assets/{id}/buyer` | Admin |
+| `expense.buyer.set` | PATCH | `/expense/requests/{id}/buyer` | Admin |
 | `expense.transfers.create` | POST | `/expense/years/{id}/transfers` | Admin |
 | `expense.transfers.list` | GET | `/expense/years/{id}/transfers` | Admin |
 | `expense.paper.declare` | POST | `/expense/requests/{id}/paper-receipt` | 申請者本人 |
