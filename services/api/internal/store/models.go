@@ -147,6 +147,19 @@ type BudgetAllocation struct {
 	FiscalYearID pgtype.UUID
 	CategoryID   pgtype.UUID
 	AmountYen    int64
+	InitialYen   int64
+}
+
+type BudgetTransfer struct {
+	ID                 pgtype.UUID
+	FiscalYearID       pgtype.UUID
+	FromCategoryID     pgtype.UUID
+	ToCategoryID       pgtype.UUID
+	AmountYen          int64
+	Reason             string
+	OverLimitConfirmed bool
+	CreatedBy          pgtype.UUID
+	CreatedAt          pgtype.Timestamptz
 }
 
 type Content struct {
@@ -289,6 +302,9 @@ type ExpenseRequest struct {
 	Version             int32
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	PaperReceipt        pgtype.Text
+	PaperReceivedBy     pgtype.UUID
+	PaperReceivedAt     pgtype.Timestamptz
 }
 
 type ExpenseRule struct {
@@ -302,12 +318,13 @@ type ExpenseRule struct {
 }
 
 type FiscalYear struct {
-	ID        pgtype.UUID
-	Label     string
-	StartsOn  pgtype.Date
-	EndsOn    pgtype.Date
-	BudgetYen int64
-	CreatedAt pgtype.Timestamptz
+	ID               pgtype.UUID
+	Label            string
+	StartsOn         pgtype.Date
+	EndsOn           pgtype.Date
+	BudgetYen        int64
+	CreatedAt        pgtype.Timestamptz
+	TransferLimitPct int32
 }
 
 type InventoryAdjustment struct {

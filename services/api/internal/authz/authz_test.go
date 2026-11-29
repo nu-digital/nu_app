@@ -134,6 +134,10 @@ var wantNoRelation = map[string][]string{
 	"expense.requests.transition": memberUp,
 	"expense.summary":             adminUp,
 	"expense.assist":              nil,
+	"expense.transfers.create":    adminUp,
+	"expense.transfers.list":      adminUp,
+	"expense.paper.declare":       nil,
+	"expense.paper.received":      adminUp,
 	"expense.sync.status":         adminUp,
 	"expense.sync.retry":          adminUp,
 	"expense.product.info":        memberUp,
@@ -229,6 +233,10 @@ func TestRelations(t *testing.T) {
 		{"expense.receipts.file", "member", Resource{}, false},
 		{"expense.receipts.file", "admin", Resource{}, true},
 		{"expense.receipts.file", "disabled", Resource{IsRequester: true}, false},
+		// 紙の領収書の申告は申請者本人だけ。予算振替は管理者だけ
+		{"expense.paper.declare", "member", Resource{IsRequester: true}, true},
+		{"expense.paper.declare", "admin", Resource{}, false},
+		{"expense.transfers.create", "member", Resource{}, false},
 		// AI補助: 申請者本人だけ（管理者でも他人の下書きは更新できない）
 		{"expense.assist", "member", Resource{IsRequester: true}, true},
 		{"expense.assist", "admin", Resource{}, false},

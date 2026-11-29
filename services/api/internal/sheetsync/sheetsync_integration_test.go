@@ -97,7 +97,7 @@ func setup(t *testing.T) (*pgxpool.Pool, string) {
 	}
 	_ = pool.QueryRow(ctx, `SELECT id::text FROM users`).Scan(&user)
 	_ = pool.QueryRow(ctx, `SELECT id::text FROM fiscal_years`).Scan(&year)
-	_ = pool.QueryRow(ctx, `SELECT id::text FROM expense_categories WHERE name='物品'`).Scan(&cat)
+	_ = pool.QueryRow(ctx, `SELECT id::text FROM expense_categories WHERE name='物品費'`).Scan(&cat)
 	var id string
 	if err := pool.QueryRow(ctx, `INSERT INTO expense_requests (fiscal_year_id, requester_id, category_id, status, title, vendor, reason, receipt_confirmed, quantity, unit_price_yen, planned_total_yen, purchased_on)
 	  VALUES ($1,$2,$3,'approved','=HYPERLINK("http://evil.invalid","x")','ショップ','展示の装飾',true,2,1980,3960,NULL) RETURNING id::text`, year, user, cat).Scan(&id); err != nil {
