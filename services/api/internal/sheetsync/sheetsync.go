@@ -145,6 +145,9 @@ func BuildRow(d reqData) Row {
 	if d.Receipts == "" && d.Paper == "received" {
 		d.Receipts = "紙（原本は管理者が受領）"
 	}
+	if d.Receipts == "" && d.Paper == "promised" {
+		d.Receipts = "紙（提出予定・原本は未受領）" // 紙で出すと申告済みだが、まだ受け取っていない
+	}
 	date := ""
 	if d.PurchasedOn != nil {
 		date = serial(*d.PurchasedOn)
