@@ -6,6 +6,7 @@ import { createAssetsMock } from "./assets.ts";
 import { ROLE_USERS, type Role } from "./fixtures.ts";
 import { createBudgetMock } from "./expense-budget.ts";
 import { createExtrasMock } from "./expense-extras.ts";
+import { createImportMock } from "./expense-import.ts";
 
 type Status = "draft" | "submitted" | "returned" | "approved" | "purchased" | "receipt_submitted" | "receipt_verified" | "settled" | "rejected" | "cancelled";
 type Req = {
@@ -99,6 +100,7 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
   // 予算ダッシュボードの拡張・予算振替・紙の領収書・台帳の同期は expense-budget.ts
   // 整合性の確認・振替の上限の設定・商品画像は expense-extras.ts
   const extras = createExtrasMock({ now, find, view: (r, role) => view(r as never, role), push, nameOf });
+  const importMock = createImportMock(now);
   const budget = createBudgetMock({ now, years, categories, alloc, reqs, find, view: view as never, push, nameOf, policy: extras.policy });
 
   function summary(fyId: string) {
@@ -153,6 +155,8 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
 
   /** 会計のAPI。該当しなければ null を返す（呼び出し側が404にする）。 */
   return function handle(method: string, p: string, q: URLSearchParams, b: Record<string, unknown>, role: Role): MockResponse | null {
+    const im = importMock.handle(method, p, b, role);
+    if (im) return im;
     const ex2 = extras.handle(method, p, b, role);
     if (ex2) return ex2;
     const extra = assetsMock.handle(method, p, q, b, role);

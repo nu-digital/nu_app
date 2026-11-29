@@ -7,7 +7,8 @@ export const CONTRACT_PATHS = [
   '/auth/me', '/admin/users?limit=50', '/members?limit=50', '/members/:member', '/me/profile',
   '/inventory/items?limit=50', '/inventory/items/:item', '/inventory/loans?limit=50', '/inventory/history?limit=50',
   '/contents?limit=50', '/contents/:content', '/admin/notifications/settings', '/admin/notifications/deliveries?limit=50',
-  '/admin/legacy-authors', '/expense/meta',
+  '/admin/legacy-authors', '/expense/meta', '/expense/legacy-buyers', '/expense/imports',
+  // /expense/unsettled は年度が無い環境で409になるため、比較対象に入れない（モックのテストで形を確認）
 ];
 
 const kind = (v) => (v === null || v === undefined ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' : 'scalar');

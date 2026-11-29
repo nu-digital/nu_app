@@ -108,10 +108,10 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] デジタルアセットの画面が開け、横溢れがない`, (await overflow()) <= 0, `overflow=${await overflow()}`);
       check(`[${label}] デジタルアセットの登録は、メンバーには出ない`, (await page.getByRole('button', { name: 'アセットを登録する' }).count()) === 0);
       // 予算ダッシュボード・台帳の同期（管理者向け）も、メンバーには案内だけ（操作の部品が出ない）
-      for (const path of ['/expense/admin/summary', '/expense/admin/sync', '/expense/admin/integrity']) {
+      for (const path of ['/expense/admin/summary', '/expense/admin/sync', '/expense/admin/integrity', '/expense/admin/import', '/expense/admin/buyers']) {
         await page.goto(adminUrl + path);
         await page.getByText('管理者向けの画面です').waitFor();
-        check(`[${label}] ${path} は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: /予算を振り替える|再試行する|原本を受領した|今すぐ確認する/ }).count()) === 0 && (await overflow()) <= 0, `overflow=${await overflow()}`);
+        check(`[${label}] ${path} は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: /予算を振り替える|再試行する|原本を受領した|今すぐ確認する|確認する|取り込む|この人の購入履歴をすべて紐付ける/ }).count()) === 0 && (await overflow()) <= 0, `overflow=${await overflow()}`);
       }
       await page.goto(adminUrl + '/');
       await page.getByRole('heading', { level: 1 }).waitFor();
@@ -277,6 +277,17 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] 整合性の確認: 今すぐ確認すると結果の件数が出て、一覧か空の案内が出る`, /問題は見つかりませんでした|件の問題があります/.test(await page.getByTestId('integrity-result').innerText()) && ((await page.getByTestId('integrity-issues').count()) + (await page.locator('.ui-empty').count())) === 1);
       check(`[${label}] 整合性の確認に横溢れがない・操作対象が44px以上`, (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0 && (await page.locator('button, a.btn').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 44; }).length)) === 0);
       if (o.shotsDir) await page.screenshot({ path: join(o.shotsDir, `${label}-expense-integrity.png`), fullPage: true });
+      // 取り込み・購入者の紐付け（実行はしない。画面と注記が出ること・横溢れ・操作対象の大きさだけを見る）
+      await page.goto(adminUrl + '/expense/admin/import');
+      await page.getByRole('heading', { name: '取り込み', level: 1 }).waitFor();
+      await page.getByTestId('run-ledger').waitFor();
+      const importText = await page.locator('main').innerText();
+      check(`[${label}] 取り込み: 元のシートに書き込まない旨・画像補完の注記・既定値が出る`, /元のシートには何も書き込みません/.test(importText) && /1回25件まで/.test(importText) && (await page.getByLabel(/年度名/).inputValue()) === '2026年度' && (await page.getByLabel(/期待する購入済額/).inputValue()) === '436516');
+      check(`[${label}] 取り込みに横溢れがない`, (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
+      await page.goto(adminUrl + '/expense/admin/buyers');
+      await page.getByRole('heading', { name: '購入者の紐付け', level: 1 }).waitFor();
+      check(`[${label}] 購入者の紐付け: 未紐付けも合計に含まれる旨が出る`, /未紐付けの行も予算・支出の合計に含まれます/.test(await page.locator('main').innerText()));
+      check(`[${label}] 購入者の紐付けに横溢れがない`, (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
       await ctx.close();
     }
     // プロフィール・メンバー・個人情報（PC・スマホ・320px）
