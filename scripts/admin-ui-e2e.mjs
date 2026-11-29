@@ -107,6 +107,12 @@ export async function runAdminUiE2E(o) {
       await page.getByRole('heading', { name: 'デジタルアセット', level: 1 }).waitFor();
       check(`[${label}] デジタルアセットの画面が開け、横溢れがない`, (await overflow()) <= 0, `overflow=${await overflow()}`);
       check(`[${label}] デジタルアセットの登録は、メンバーには出ない`, (await page.getByRole('button', { name: 'アセットを登録する' }).count()) === 0);
+      // 予算ダッシュボード・台帳の同期（管理者向け）も、メンバーには案内だけ（操作の部品が出ない）
+      for (const path of ['/expense/admin/summary', '/expense/admin/sync']) {
+        await page.goto(adminUrl + path);
+        await page.getByText('管理者向けの画面です').waitFor();
+        check(`[${label}] ${path} は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: /予算を振り替える|再試行する|原本を受領した/ }).count()) === 0 && (await overflow()) <= 0, `overflow=${await overflow()}`);
+      }
       await page.goto(adminUrl + '/');
       await page.getByRole('heading', { level: 1 }).waitFor();
 

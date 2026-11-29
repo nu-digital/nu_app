@@ -5,16 +5,17 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
-import { ExpenseNav, Money, StatusBadge, isAdminRole } from "@/components/expense/Common";
+import { ExpenseNav, Money, PaperBadge, StatusBadge, isAdminRole } from "@/components/expense/Common";
 import ClassifyPanel from "@/components/expense/ClassifyPanel";
 import { ReceiptList, ReceiptUploader } from "@/components/expense/Receipts";
 import Notice from "@/components/Notice";
 import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
+import SegmentedControl from "@/components/ui/SegmentedControl";
 import { Loading } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { describe, type Me } from "@/lib/api";
-import { canCancelByRequester, getMeta, getRequest, historyLabel, isEditable, listReceipts, kindLabel, projectKindLabel, purposeLabel, transition, yen, type Meta, type Receipt, type RequestDetail } from "@/lib/expense";
+import { PAPER_GUIDE, canCancelByRequester, declarePaperReceipt, getMeta, getRequest, historyLabel, isEditable, listReceipts, settleBlockedReason, kindLabel, projectKindLabel, purposeLabel, transition, yen, type Meta, type Receipt, type RequestDetail } from "@/lib/expense";
 
 export default function RequestPage() {
   return <AppShell>{(me) => <Detail me={me} />}</AppShell>;
@@ -48,6 +49,7 @@ function Detail({ me }: { me: Me }) {
   const [buy, setBuy] = useState<{ actual: string; on: string } | null>(null);
   const [cancel, setCancel] = useState(false);
   const [replacing, setReplacing] = useState<Receipt | null>(null);
+  const [method, setMethod] = useState<"electronic" | "paper" | null>(null);
 
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [rcError, setRcError] = useState("");
@@ -100,7 +102,7 @@ function Detail({ me }: { me: Me }) {
       <ExpenseNav admin={admin} />
       <p className="meta">{r.number} ・ {kindLabel(r.kind)}{r.requesterName ? ` ・ ${r.requesterName}さん` : ""}</p>
       <h1>{r.title || "（件名なし）"}</h1>
-      <p><StatusBadge status={r.status} /></p>
+      <p><StatusBadge status={r.status} /> <PaperBadge paper={r.paperReceipt} /></p>
       {msg && <Notice kind="error">{msg}</Notice>}
 
       <section className="next-box" aria-labelledby="next-title" data-testid="next-box">
@@ -127,10 +129,26 @@ function Detail({ me }: { me: Me }) {
         <section className="panel" aria-labelledby="rc-title">
           <h2 id="rc-title">領収書</h2>
           {rcError && <Notice kind="error">{rcError}</Notice>}
+          {r.paperReceipt === "promised" && <p className="notice-inline" data-testid="paper-promised"><strong>紙で提出予定です。</strong>{PAPER_GUIDE}管理者が原本を受け取ると、確認待ちに進みます。</p>}
+          {r.paperReceipt === "received" && <p className="notice-inline" data-testid="paper-received"><strong>管理者が紙の原本を受領しました。</strong>確認をお待ちください。</p>}
           <ReceiptList receipts={receipts} onReplace={mine && r.status !== "settled" ? setReplacing : undefined} />
-          {mine && ["purchased", "receipt_submitted", "receipt_verified"].includes(r.status) && (
+          {mine && r.status === "purchased" && (
+            <div className="receipt-method" data-testid="receipt-method">
+              <SegmentedControl label="領収書の提出方法" value={method ?? (r.paperReceipt === "promised" ? "paper" : "electronic")} onChange={setMethod}
+                options={[{ value: "electronic", label: "電子データ（アップロード）" }, { value: "paper", label: "紙" }]} />
+              {(method ?? (r.paperReceipt === "promised" ? "paper" : "electronic")) === "paper" && (
+                <div className="paper-guide">
+                  <p><strong>{PAPER_GUIDE}</strong></p>
+                  <p className="hint">受け取ったことを管理者が記録すると、領収書の確認に進みます。{r.paperReceipt === "promised" ? "すでに「紙で提出します」と申告済みです。" : "先に、下のボタンで紙で提出することを申告してください。"}</p>
+                  {r.paperReceipt !== "promised" && <div className="expense-actions"><Button fullWidth={false} disabled={busy} onClick={() => void act(async () => { await declarePaperReceipt(r.id); return "紙で提出する申告をしました。原本を管理者に直接お渡しください。"; })}>紙で提出します</Button></div>}
+                </div>
+              )}
+            </div>
+          )}
+          {mine && ["purchased", "receipt_submitted", "receipt_verified"].includes(r.status) && (r.status !== "purchased" || (method ?? (r.paperReceipt === "promised" ? "paper" : "electronic")) === "electronic") && (
             <ReceiptUploader requestId={r.id} replacing={replacing} onClearReplacing={() => setReplacing(null)} onUploaded={() => { void reload().catch(() => undefined); }} />
           )}
+          {r.status !== "settled" && r.status !== "receipt_verified" && <p className="hint" data-testid="settle-note">領収書が未提出のままでは精算できません。{settleBlockedReason(r)}</p>}
         </section>
       )}
 

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import Badge from "@/components/ui/Badge";
-import { statusView, yen, type ExpenseRequest } from "@/lib/expense";
+import { paperView, statusView, yen, type ExpenseRequest } from "@/lib/expense";
 
 /** 申請の状態の札（色だけに頼らず、記号と文字で示す。内部の状態名は出さない）。 */
 export function StatusBadge({ status }: { status: string }) {
@@ -25,6 +25,7 @@ export function ExpenseNav({ admin }: { admin: boolean }) {
       ? [
           { href: "/expense/admin", label: "承認・確認", on: path === "/expense/admin" },
           { href: "/expense/admin/summary", label: "予算", on: path.startsWith("/expense/admin/summary") },
+          { href: "/expense/admin/sync", label: "台帳の同期", on: path.startsWith("/expense/admin/sync") },
           { href: "/expense/admin/settings", label: "会計の設定", on: path.startsWith("/expense/admin/settings") },
         ]
       : []),
@@ -36,6 +37,12 @@ export function ExpenseNav({ admin }: { admin: boolean }) {
       ))}
     </nav>
   );
+}
+
+/** 紙の領収書の札（提出予定／受領）。紙でなければ何も出さない。 */
+export function PaperBadge({ paper }: { paper?: string }) {
+  const v = paperView(paper);
+  return v ? <Badge tone={v.tone} icon={v.icon}>{v.label}</Badge> : null;
 }
 
 /** 管理者向けの画面で、管理者でない人に出す案内（APIも拒否する） */
@@ -62,7 +69,7 @@ export function RequestRow({ r, showRequester, href, children }: { r: ExpenseReq
         </p>
         {children}
       </div>
-      <div className="expense-row-side"><StatusBadge status={r.status} /></div>
+      <div className="expense-row-side"><StatusBadge status={r.status} /><PaperBadge paper={r.paperReceipt} /></div>
     </li>
   );
 }
