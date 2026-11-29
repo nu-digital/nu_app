@@ -247,7 +247,7 @@ func (s *server) unsettledByBuyer(w http.ResponseWriter, r *http.Request) {
 // ---- 取り込みのジョブ ----
 
 type importInput struct {
-	Kind            string `json:"kind"` // ledger | enrichment
+	Kind            string `json:"kind"` // ledger | enrichment | item_images
 	Mode            string `json:"mode"` // dry_run | apply | auto
 	CSV             string `json:"csv"`  // kind=ledger: 支出管理シートをCSVで書き出したもの（シートは変更しない）
 	Year            string `json:"year"` // 年度の名前（購入日が無い行に使う。例: 2026年度）
@@ -276,15 +276,18 @@ func (s *server) createImport(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	if (in.Kind != "ledger" && in.Kind != "enrichment") || (in.Mode != "dry_run" && in.Mode != "apply" && in.Mode != "auto") {
+	if (in.Kind != "ledger" && in.Kind != "enrichment" && in.Kind != "item_images") || (in.Mode != "dry_run" && in.Mode != "apply" && in.Mode != "auto") {
 		s.writeTxErr(w, r, invalid("種類（ledger・enrichment）と方式（dry_run・apply・auto）を指定してください"))
 		return
+	}
+	if in.Kind == "item_images" && in.Mode == "apply" {
+		in.Mode = "auto" // 画像補完は何度でも安全に実行でき（画像があるものには触れない）、dry-runの確認を要しない
 	}
 	if in.Kind == "ledger" && strings.TrimSpace(in.CSV) == "" {
 		s.writeTxErr(w, r, invalid("支出管理シートのCSVが必要です"))
 		return
 	}
-	if in.Kind == "enrichment" && s.Media == nil {
+	if (in.Kind == "enrichment" || (in.Kind == "item_images" && in.Mode != "dry_run")) && s.Media == nil {
 		httpx.Error(w, r, http.StatusServiceUnavailable, "MEDIA_DISABLED", "画像の保存先（MEDIA_DIR）が設定されていません")
 		return
 	}
@@ -368,6 +371,8 @@ func (s *server) runImport(id pgtype.UUID, in importInput, actor pgtype.UUID) {
 		if len(rep.Problems) > 0 {
 			status = "held"
 		}
+	case "item_images":
+		report, status = s.runItemImages(ctx, in.Mode == "dry_run", actor)
 	case "enrichment":
 		entries, err := enrichdata.Ledger2026()
 		if err != nil {

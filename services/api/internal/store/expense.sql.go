@@ -1134,6 +1134,36 @@ func (q *Queries) ListAssetUsers(ctx context.Context, assetID pgtype.UUID) ([]Li
 	return items, nil
 }
 
+const listAssetsWithoutImage = `-- name: ListAssetsWithoutImage :many
+SELECT a.id, a.name, a.vendor FROM digital_assets a WHERE a.image_media_id IS NULL ORDER BY a.name, a.id
+`
+
+type ListAssetsWithoutImageRow struct {
+	ID     pgtype.UUID
+	Name   string
+	Vendor string
+}
+
+func (q *Queries) ListAssetsWithoutImage(ctx context.Context) ([]ListAssetsWithoutImageRow, error) {
+	rows, err := q.db.Query(ctx, listAssetsWithoutImage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetsWithoutImageRow{}
+	for rows.Next() {
+		var i ListAssetsWithoutImageRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Vendor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBudgetTransfers = `-- name: ListBudgetTransfers :many
 SELECT t.id, t.fiscal_year_id, t.from_category_id, t.to_category_id, t.amount_yen, t.reason, t.over_limit_confirmed, t.created_by, t.created_at, f.name AS from_name, c.name AS to_name, COALESCE(p.display_name, '') AS actor_name
 FROM budget_transfers t JOIN expense_categories f ON f.id = t.from_category_id JOIN expense_categories c ON c.id = t.to_category_id
@@ -1615,6 +1645,38 @@ func (q *Queries) ListInventoryCategoriesByName(ctx context.Context, name string
 	return i, err
 }
 
+const listItemsWithoutImage = `-- name: ListItemsWithoutImage :many
+SELECT i.id, i.name FROM inventory_items i
+WHERE i.archived_at IS NULL AND i.cover_media_id IS NULL AND NOT EXISTS (SELECT 1 FROM inventory_item_images x WHERE x.item_id = i.id)
+ORDER BY i.name, i.id
+`
+
+type ListItemsWithoutImageRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+// 画像の無い有効な物品（メンバーが登録した写真・複数画像があるものは含めない）。
+func (q *Queries) ListItemsWithoutImage(ctx context.Context) ([]ListItemsWithoutImageRow, error) {
+	rows, err := q.db.Query(ctx, listItemsWithoutImage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListItemsWithoutImageRow{}
+	for rows.Next() {
+		var i ListItemsWithoutImageRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLegacyRequestIDsByBuyer = `-- name: ListLegacyRequestIDsByBuyer :many
 SELECT id FROM expense_requests WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1
 `
@@ -2006,6 +2068,30 @@ func (q *Queries) SetAssetImage(ctx context.Context, arg SetAssetImageParams) er
 		arg.EnrichmentStatus,
 	)
 	return err
+}
+
+const setAssetImageIfEmpty = `-- name: SetAssetImageIfEmpty :execrows
+UPDATE digital_assets SET image_media_id = $2, image_source_url = $3, image_note = $4, updated_at = now() WHERE id = $1 AND image_media_id IS NULL
+`
+
+type SetAssetImageIfEmptyParams struct {
+	ID             pgtype.UUID
+	ImageMediaID   pgtype.UUID
+	ImageSourceUrl pgtype.Text
+	ImageNote      pgtype.Text
+}
+
+func (q *Queries) SetAssetImageIfEmpty(ctx context.Context, arg SetAssetImageIfEmptyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAssetImageIfEmpty,
+		arg.ID,
+		arg.ImageMediaID,
+		arg.ImageSourceUrl,
+		arg.ImageNote,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setClassification = `-- name: SetClassification :one
