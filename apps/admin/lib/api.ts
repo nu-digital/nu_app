@@ -216,7 +216,9 @@ export type Item = {
 export type Category = { id: string; name: string; sortOrder: number; itemCount: number; system?: boolean };
 export type ItemUnit = { id: string; assetTag: string; serialNumber: string | null; state: string; mine: boolean; loanId?: string; loaned: { borrowerDisplayName: string; since: string; elapsedDays: number } | null };
 export type ItemLoan = { id: string; borrowerDisplayName: string; quantity: number; borrowedAt: string; elapsedDays: number; mine: boolean };
-export type ItemDetail = Item & { images: string[]; units: ItemUnit[]; loans: ItemLoan[] };
+/** 購入者・管理担当者（購入申請から登録した物品のみ。アカウント未紐付けの購入者は linked=false）。requestId は管理者だけ */
+export type ItemPerson = { userId: string; displayName: string; avatarMediaId: string; linked: boolean } | null;
+export type ItemDetail = Item & { images: string[]; units: ItemUnit[]; loans: ItemLoan[]; buyer: ItemPerson; manager: ItemPerson; requestId: string };
 export type OutstandingLoan = { id: string; itemId: string; itemName: string; assetTag: string; borrowerDisplayName: string; quantity: number; borrowedAt: string; elapsedDays: number; mine: boolean };
 export type HistoryEvent = {
   id: string; kind: "loan" | "return" | "correction"; itemId: string; itemName: string; assetTag: string; borrowerDisplayName: string; actorDisplayName: string;
