@@ -124,6 +124,9 @@
 | `expense.summary` | GET | `/expense/summary` | Admin |
 | `expense.integrity.status` | GET | `/expense/integrity` | Admin |
 | `expense.integrity.run` | POST | `/expense/integrity/run` | Admin |
+| `expense.years.transfer_policy` | PATCH | `/expense/years/{id}/transfer-policy` | Admin / Owner |
+| `expense.image.set` | PUT | `/expense/requests/{id}/image` | 申請者本人／Admin |
+| `expense.image.clear` | DELETE | `/expense/requests/{id}/image` | 申請者本人／Admin |
 | `expense.classify` | POST | `/expense/requests/{id}/classify` | Admin |
 | `expense.register_inventory` | POST | `/expense/requests/{id}/register-inventory` | Admin |
 | `expense.register_asset` | POST | `/expense/requests/{id}/register-asset` | Admin |

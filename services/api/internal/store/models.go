@@ -210,23 +210,27 @@ type ContentRevision struct {
 }
 
 type DigitalAsset struct {
-	ID          pgtype.UUID
-	Name        string
-	Kind        string
-	Vendor      string
-	Url         string
-	LicenseType string
-	Seats       pgtype.Int4
-	PurchasedOn pgtype.Date
-	PriceYen    pgtype.Int8
-	ExpiresOn   pgtype.Date
-	AutoRenew   pgtype.Bool
-	PurchasedBy pgtype.UUID
-	RequestID   pgtype.UUID
-	Note        string
-	CreatedBy   pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
+	ID               pgtype.UUID
+	Name             string
+	Kind             string
+	Vendor           string
+	Url              string
+	LicenseType      string
+	Seats            pgtype.Int4
+	PurchasedOn      pgtype.Date
+	PriceYen         pgtype.Int8
+	ExpiresOn        pgtype.Date
+	AutoRenew        pgtype.Bool
+	PurchasedBy      pgtype.UUID
+	RequestID        pgtype.UUID
+	Note             string
+	CreatedBy        pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ImageMediaID     pgtype.UUID
+	ImageSourceUrl   pgtype.Text
+	ImageNote        pgtype.Text
+	EnrichmentStatus pgtype.Text
 }
 
 type DigitalAssetUser struct {
@@ -344,6 +348,10 @@ type ExpenseRequest struct {
 	PaperReceivedAt     pgtype.Timestamptz
 	Classification      pgtype.Text
 	RegisterPlan        []byte
+	ImageMediaID        pgtype.UUID
+	ImageSourceUrl      pgtype.Text
+	ImageNote           pgtype.Text
+	EnrichmentStatus    pgtype.Text
 }
 
 type ExpenseRule struct {
@@ -357,13 +365,14 @@ type ExpenseRule struct {
 }
 
 type FiscalYear struct {
-	ID               pgtype.UUID
-	Label            string
-	StartsOn         pgtype.Date
-	EndsOn           pgtype.Date
-	BudgetYen        int64
-	CreatedAt        pgtype.Timestamptz
-	TransferLimitPct int32
+	ID                 pgtype.UUID
+	Label              string
+	StartsOn           pgtype.Date
+	EndsOn             pgtype.Date
+	BudgetYen          int64
+	CreatedAt          pgtype.Timestamptz
+	TransferLimitPct   int32
+	TransferLimitBasis string
 }
 
 type IntegrityIssue struct {

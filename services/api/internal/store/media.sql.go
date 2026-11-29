@@ -41,7 +41,7 @@ const deleteOneOrphanMedia = `-- name: DeleteOneOrphanMedia :one
 DELETE FROM media_assets
 WHERE id = (
     SELECT m.id FROM media_assets m
-    WHERE m.created_at < $1 AND NOT EXISTS (SELECT 1 FROM media_references r WHERE r.media_id = m.id)
+    WHERE m.created_at < $1 AND NOT EXISTS (SELECT 1 FROM media_references r WHERE r.media_id = m.id) AND NOT EXISTS (SELECT 1 FROM digital_assets da WHERE da.image_media_id = m.id) AND NOT EXISTS (SELECT 1 FROM expense_requests er WHERE er.image_media_id = m.id)
     ORDER BY m.created_at LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, storage_key
@@ -310,7 +310,7 @@ func (q *Queries) ListAvatarsOfUsers(ctx context.Context, ids []pgtype.UUID) ([]
 
 const listOrphanMedia = `-- name: ListOrphanMedia :many
 SELECT id, storage_key, byte_size, created_at FROM media_assets m
-WHERE m.created_at < $1 AND NOT EXISTS (SELECT 1 FROM media_references r WHERE r.media_id = m.id)
+WHERE m.created_at < $1 AND NOT EXISTS (SELECT 1 FROM media_references r WHERE r.media_id = m.id) AND NOT EXISTS (SELECT 1 FROM digital_assets da WHERE da.image_media_id = m.id) AND NOT EXISTS (SELECT 1 FROM expense_requests er WHERE er.image_media_id = m.id)
 ORDER BY m.created_at
 `
 
@@ -499,6 +499,8 @@ SELECT EXISTS (
         (r.owner_type = 'profile' AND r.purpose = 'avatar' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.status = 'active'))
         OR (r.owner_type = 'inventory_item' AND r.purpose = 'photo' AND EXISTS (SELECT 1 FROM inventory_items i WHERE i.id = r.owner_id AND i.archived_at IS NULL))
     )
+    UNION ALL
+    SELECT 1 FROM digital_assets da JOIN media_assets m ON m.id = da.image_media_id WHERE da.image_media_id = $1 AND m.redacted_at IS NULL
 )
 `
 

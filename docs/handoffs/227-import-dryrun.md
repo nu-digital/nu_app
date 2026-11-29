@@ -34,6 +34,14 @@
 3. 入力行73・74・114（入力途中）をどうするか（シートで完成させてから再取り込み／このまま除外）。
 4. バックアップの確認（DBのバックアップ＋**取り込み元のシートをxlsxで保存**）。
 
+## 4b. 商品情報の補完（2026-11-29追記）
+調査結果は `docs/import/2026-ledger-enrichment.json`（63品名。確認済み37・暫定13・未設定13・画像43）。取り込み（下の手順）の**あとに**、`apply-enrichment`で反映する（dry-run既定）。実データのdry-run: 物品 新規28・既存へ数量追加1・デジタルアセット41・画像43。詳細は [design §24](../design/phase3-accounting.md)。
+```
+docker compose ... run --rm -v /srv/nu_app/import:/import:ro --entrypoint /nuctl api apply-enrichment --file /import/2026-ledger-enrichment.json --as <Adminのログインid>
+# dry-runの結果を確認して、問題なければ --apply を付ける。画像の取得にはVPSから外部サイトへの通信と MEDIA_DIR が必要
+```
+購入者の対応表は `nuctl suggest-buyer-map --csv 支出管理.csv --skip-blank-status` で候補のCSVを作る（読み取りだけ）。
+
 ## 5. 手順（VPS。承認後）
 ```
 # CSVとcsv対応表を、VPSの作業ディレクトリへ（シートは「ファイル→ダウンロード→CSV」）
