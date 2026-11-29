@@ -3,13 +3,14 @@
 // 領収書（P5）・商品情報の取得（P2）・商品画像は docs/API.md「6. 会計」の契約に合わせている（Driveは使わず、ファイルの中身も保存しない）。
 import type { MockResponse } from "./handler.ts";
 import { ROLE_USERS, type Role } from "./fixtures.ts";
+import { createBudgetMock } from "./expense-budget.ts";
 
 type Status = "draft" | "submitted" | "returned" | "approved" | "purchased" | "receipt_submitted" | "receipt_verified" | "settled" | "rejected" | "cancelled";
 type Req = {
   id: string; seq: number; fiscalYearId: string; kind: string; status: Status; requesterId: string; categoryId: string; purposeKind: string; projectId: string;
   title: string; vendor: string; url: string; quantity: number; unitPriceYen: number; shippingYen: number; discountYen: number; plannedTotalYen: number;
   actualTotalYen: number | null; reason: string; receiptConfirmed: boolean; reapprovalNeeded: boolean; purchasedOn: string | null;
-  submittedAt: string | null; decidedAt: string | null; settledAt: string | null; version: number; createdAt: string;
+  submittedAt: string | null; decidedAt: string | null; settledAt: string | null; version: number; createdAt: string; paperReceipt?: string;
 };
 type Hist = { at: string; actorName: string; action: string; fromStatus: string; toStatus: string; diff: unknown; note: string };
 type Receipt = { id: string; requestId: string; seq: number; originalName: string; mime: string; sizeBytes: number; status: "submitted" | "verified" | "rejected" | "superseded"; uploadedAt: string; decidedAt: string | null; note: string };
@@ -76,14 +77,20 @@ export function createExpenseMock(now: string) {
   const rv = add({ title: "三脚", requesterId: "u-editor", status: "receipt_verified", unitPriceYen: 6500, actualTotalYen: 6500, purchasedOn: day(9), purposeKind: "event", projectId: "pj-1" });
   receipts.push({ id: "rc-2", requestId: rv.id, seq: 1, originalName: "tripod.jpg", mime: "image/jpeg", sizeBytes: 940000, status: "verified", uploadedAt: now, decidedAt: now, note: "" });
 
+  // 紙の領収書で提出する購入（管理者の待ち行列の確認用）
+  const pp = add({ title: "資料用の書籍（紙の領収書）", requesterId: "u-member", status: "purchased", categoryId: "ec-2", purposeKind: "learning", projectId: "", unitPriceYen: 2700, actualTotalYen: 2700, purchasedOn: day(3) });
+  pp.paperReceipt = "promised";
+
   const view = (r: Req, role: Role) => {
     const isReq = r.requesterId === ROLE_USERS[role].id, isAdmin = role === "admin" || role === "owner";
     const [yes, no] = NEXT[r.status];
     const act = r.status === "draft" || r.status === "returned" || r.status === "approved" || r.status === "purchased" ? isReq : ["submitted", "receipt_submitted", "receipt_verified"].includes(r.status) ? isAdmin && !isReq : true;
     const { seq: sq, ...rest } = r;
-    return { ...rest, number: `EX-${String(sq).padStart(4, "0")}`, requesterName: nameOf(r.requesterId), nextAction: act ? yes : no };
+    return { ...rest, paperReceipt: r.paperReceipt ?? "", number: `EX-${String(sq).padStart(4, "0")}`, requesterName: nameOf(r.requesterId), nextAction: act ? yes : no };
   };
   const find = (id: string) => reqs.find((x) => x.id === id);
+  // 予算ダッシュボードの拡張・予算振替・紙の領収書・台帳の同期は expense-budget.ts
+  const budget = createBudgetMock({ now, years, categories, alloc, reqs, find, view: view as never, push, nameOf });
 
   function summary(fyId: string) {
     const fy = years.find((y) => y.id === fyId) ?? years[0];
@@ -102,6 +109,7 @@ export function createExpenseMock(now: string) {
       });
     };
     return {
+      ...budget.summaryExtra(fy.id),
       fiscalYear: { id: fy.id, label: fy.label }, budgetYen: fy.budgetYen, purchasedYen: purchased, scheduledYen: scheduled, unapprovedYen: unapproved, remainingYen: fy.budgetYen - purchased,
       afterScheduledYen: fy.budgetYen - purchased - scheduled, unsettledYen: sum("p", (r) => r.status !== "settled"), unallocatedYen: fy.budgetYen - Object.values(al).reduce((a, b) => a + b, 0),
       receiptMissing: rows.filter((r) => r.status === "purchased").length, receiptPending: rows.filter((r) => r.status === "receipt_submitted").length, settlePending: rows.filter((r) => r.status === "receipt_verified").length,
@@ -141,6 +149,8 @@ export function createExpenseMock(now: string) {
     const isAdmin = role === "admin" || role === "owner";
     const forbidden = () => err(403, "FORBIDDEN", "この操作を行う権限がありません。");
     let m: RegExpMatchArray | null;
+    const ext = budget.handle(method, p, q, b, role);
+    if (ext) return ext;
 
     if (p === "/expense/meta" && method === "GET") {
       return { status: 200, json: { years: years.map(({ budgetYen, ...y }) => (void budgetYen, y)), categories, rules: rules.filter((r) => r.active).map(({ active, ...r }) => (void active, r)), projects } };
@@ -160,6 +170,7 @@ export function createExpenseMock(now: string) {
       if (!Number.isInteger(b.budgetYen) || Number(b.budgetYen) < 0) return invalid("使用可能額が正しくありません");
       y.budgetYen = Number(b.budgetYen);
       alloc[y.id] = Object.fromEntries(((b.allocations as { categoryId: string; amountYen: number }[]) ?? []).map((a) => [a.categoryId, a.amountYen]));
+      budget.resetBudget(y.id);
       return { status: 200, json: { ok: true } };
     }
     if (p === "/expense/projects" && method === "POST") {
@@ -281,7 +292,8 @@ export function createExpenseMock(now: string) {
       const note = String(b.note ?? "").trim();
       if (b.decision === "rejected" && !note) return invalid("差し戻しの理由（不備の内容）を入力してください");
       const pending = receipts.filter((x) => x.requestId === r.id && x.status === "submitted");
-      if (r.status !== "receipt_submitted" || pending.length === 0) return err(409, "NO_RECEIPT", "確認待ちの領収書がありません");
+      if (r.status !== "receipt_submitted" || (pending.length === 0 && r.paperReceipt !== "received")) return err(409, "NO_RECEIPT", "確認待ちの領収書がありません");
+      if (b.decision === "rejected") r.paperReceipt = ""; // 紙は再提出待ちに戻る
       for (const x of pending) { x.status = b.decision === "verified" ? "verified" : "rejected"; x.decidedAt = now; x.note = note; }
       const to: Status = b.decision === "verified" ? "receipt_verified" : "purchased";
       push(r.id, me.id, b.decision === "verified" ? "receipt_verified" : "receipt_rejected", r.status, to, note);

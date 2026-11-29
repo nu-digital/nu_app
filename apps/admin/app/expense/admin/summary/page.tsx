@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import { AdminOnly, ExpenseNav, Money, isAdminRole } from "@/components/expense/Common";
+import { CategoryList, MonthlyBars, RecentList, StatusStack, TransferHistory } from "@/components/expense/Dashboard";
+import TransferForm from "@/components/expense/Transfer";
 import Notice from "@/components/Notice";
 import Select from "@/components/ui/Select";
 import { Loading } from "@/components/ui/States";
@@ -19,6 +21,7 @@ function Dashboard() {
   const [year, setYear] = useState("");
   const [s, setS] = useState<Summary | null>(null);
   const [error, setError] = useState("");
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     getMeta().then(setMeta).catch(() => undefined);
@@ -29,7 +32,7 @@ function Dashboard() {
     return () => {
       alive = false;
     };
-  }, [year]);
+  }, [year, version]);
 
   return (
     <main className="page wide">
@@ -43,12 +46,12 @@ function Dashboard() {
       )}
       {error && <Notice kind="error">{error}</Notice>}
       {!s && !error && <Loading />}
-      {s && <Body s={s} />}
+      {s && <Body s={s} meta={meta} onChanged={() => setVersion((v) => v + 1)} />}
     </main>
   );
 }
 
-function Body({ s }: { s: Summary }) {
+function Body({ s, meta, onChanged }: { s: Summary; meta: Meta | null; onChanged: () => void }) {
   const projects = s.byProject.filter((p) => p.id !== "");
   const unlinked = s.byProject.find((p) => p.id === "");
   return (
@@ -79,6 +82,13 @@ function Body({ s }: { s: Summary }) {
         <p className="hint">使用可能額のうち、購入済み {Math.round(s.consumptionRate * 100)}%（参考値です。目標ではありません）</p>
       </section>
 
+      {s.byStatus && (
+        <section className="panel" aria-labelledby="st-title">
+          <h2 id="st-title">申請の状態別の金額</h2>
+          <StatusStack b={s.byStatus} />
+        </section>
+      )}
+
       <section className="panel" aria-labelledby="todo-title">
         <h2 id="todo-title">手続きの状況</h2>
         <ul className="queue-counts">
@@ -88,13 +98,44 @@ function Body({ s }: { s: Summary }) {
         </ul>
       </section>
 
-      <section className="panel" aria-labelledby="cat-title">
-        <h2 id="cat-title">カテゴリ別</h2>
-        <Legend />
-        <ul className="bars" data-testid="by-category">
-          {s.byCategory.map((c) => <BarRow key={c.id} b={c} max={maxOf(s.byCategory)} showBudget />)}
-        </ul>
+      {s.categories ? (
+        <section className="panel" aria-labelledby="cat-title">
+          <h2 id="cat-title">カテゴリ別の予算</h2>
+          <p className="hint">棒の縦線が現在の予算枠です。使用率は目安の参考値で、使い切ることは目的ではありません。</p>
+          <CategoryList rows={s.categories} />
+        </section>
+      ) : (
+        <section className="panel" aria-labelledby="cat-title">
+          <h2 id="cat-title">カテゴリ別</h2>
+          <Legend />
+          <ul className="bars" data-testid="by-category">
+            {s.byCategory.map((c) => <BarRow key={c.id} b={c} max={maxOf(s.byCategory)} showBudget />)}
+          </ul>
+        </section>
+      )}
+
+      {s.monthly && (
+        <section className="panel" aria-labelledby="mo-title">
+          <h2 id="mo-title">月別の支出</h2>
+          <p className="hint">購入済み以降の実額を、購入日の月で集計しています。</p>
+          <MonthlyBars rows={s.monthly} />
+        </section>
+      )}
+
+      <section className="panel" aria-labelledby="tr-title">
+        <h2 id="tr-title">予算の振替</h2>
+        <p className="hint">カテゴリのあいだで予算枠を移します。予算全体の額は変わりません。</p>
+        {s.categories && <TransferForm yearId={s.fiscalYear.id} categories={s.categories} targets={meta?.categories ?? []} limitPct={s.transferLimitPct ?? 30} onDone={onChanged} />}
+        <h3>振替の履歴</h3>
+        <TransferHistory rows={s.transfers ?? []} />
       </section>
+
+      {s.recent && (
+        <section className="panel" aria-labelledby="rec-title">
+          <h2 id="rec-title">最近の購入申請</h2>
+          <RecentList rows={s.recent} />
+        </section>
+      )}
     </>
   );
 }
