@@ -384,3 +384,65 @@ func sheetCategory(name string) string {
 	}
 	return name
 }
+
+// DriftIssue は、台帳の状態が、nu_appが最後に書いた内容と食い違っていることの検出結果。
+type DriftIssue struct{ Kind, Ref, Detail string }
+
+// DetectDrift は、台帳を**読み取るだけ**で、手編集（最後に書いた内容とのハッシュの違い）・行の欠落・申請IDの重複を検出する。書き込まない。
+// すでに競合として止まっているもの（sheet_sync_jobs が conflict/dead）は、別の問題（sync_stuck）として扱うのでここでは数えない。
+// 台帳を一度に読む（A〜N列）。呼び出しは定期チェックから（Sheets APIの利用制限への配慮）。
+func DetectDrift(ctx context.Context, pool *pgxpool.Pool, sheet gsheets.Sheet, spreadsheetID, tab string) ([]DriftIssue, error) {
+	vals, err := sheet.Read(ctx, fmt.Sprintf("%s!A1:%s", tab, lastCol))
+	if err != nil {
+		return nil, err
+	}
+	type found struct {
+		n   int
+		row Row
+	}
+	byID := map[string]*found{}
+	for _, line := range vals {
+		if len(line) <= 13 {
+			continue
+		}
+		id := strings.TrimSpace(line[13])
+		if id == "" {
+			continue
+		}
+		f := byID[id]
+		if f == nil {
+			f = &found{}
+			byID[id] = f
+			for i := 0; i < 13 && i < len(line); i++ {
+				f.row.Cells[i] = line[i]
+			}
+			f.row.ID = id
+		}
+		f.n++
+	}
+	rows, err := pool.Query(ctx, `SELECT r.request_id::text, q.seq, r.row_hash FROM sheet_rows r JOIN expense_requests q ON q.id = r.request_id
+	  WHERE r.spreadsheet_id = $1 AND NOT EXISTS (SELECT 1 FROM sheet_sync_jobs j WHERE j.request_id = r.request_id AND j.status IN ('conflict', 'dead'))`, spreadsheetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DriftIssue
+	for rows.Next() {
+		var reqID, hash string
+		var seq int64
+		if err := rows.Scan(&reqID, &seq, &hash); err != nil {
+			return nil, err
+		}
+		number := fmt.Sprintf("E-%05d", seq)
+		f := byID[number]
+		switch {
+		case f == nil:
+			out = append(out, DriftIssue{"sheet_row_missing", reqID, "申請 " + number + " の行が台帳に見つかりません（削除・申請IDの書き換え）"})
+		case f.n > 1:
+			out = append(out, DriftIssue{"sheet_row_duplicate", reqID, "申請 " + number + " の申請IDが台帳に複数あります"})
+		case f.row.Hash() != hash:
+			out = append(out, DriftIssue{"sheet_manual_edit", reqID, "申請 " + number + " の台帳の行が、nu_appが最後に反映した内容から手で変更されています（次の更新では上書きせず競合として止まります）"})
+		}
+	}
+	return out, rows.Err()
+}
