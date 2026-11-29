@@ -196,6 +196,34 @@ type ContentRevision struct {
 	CreatedAt           pgtype.Timestamptz
 }
 
+type DigitalAsset struct {
+	ID          pgtype.UUID
+	Name        string
+	Kind        string
+	Vendor      string
+	Url         string
+	LicenseType string
+	Seats       pgtype.Int4
+	PurchasedOn pgtype.Date
+	PriceYen    pgtype.Int8
+	ExpiresOn   pgtype.Date
+	AutoRenew   pgtype.Bool
+	PurchasedBy pgtype.UUID
+	RequestID   pgtype.UUID
+	Note        string
+	CreatedBy   pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type DigitalAssetUser struct {
+	AssetID   pgtype.UUID
+	UserID    pgtype.UUID
+	ProjectID pgtype.UUID
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
 type EmergencyRecoveryEvent struct {
 	ID               pgtype.UUID
 	ExecutedByOsUser string
@@ -233,6 +261,15 @@ type ExpenseHistory struct {
 	ToStatus   pgtype.Text
 	Diff       []byte
 	Note       string
+}
+
+type ExpenseInventoryLink struct {
+	RequestID    pgtype.UUID
+	ItemID       pgtype.UUID
+	Kind         string
+	Quantity     int32
+	RegisteredBy pgtype.UUID
+	RegisteredAt pgtype.Timestamptz
 }
 
 type ExpenseReceipt struct {
@@ -289,6 +326,8 @@ type ExpenseRequest struct {
 	Version             int32
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	Classification      pgtype.Text
+	RegisterPlan        []byte
 }
 
 type ExpenseRule struct {

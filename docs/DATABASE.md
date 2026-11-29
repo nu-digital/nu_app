@@ -39,6 +39,7 @@
 | `projects` | 作品・イベント（kind=work/event/other、状態、公開コンテンツへの任意の参照`content_id`）。制作中・未公開・開催予定を含む軽量な枠（00025） | 支出の紐付け先 |
 | `expense_requests` | 支出申請（status 10種・目的区分・金額一式・予定額`planned_total_yen`（CHECKで数量×単価＋送料−割引と一致）・実額・領収書発行の確認・再承認フラグ・`version`）（00025） | **削除不可（トリガー）**。申請以降は件名・理由・カテゴリ・領収書発行の確認が必須（CHECK） |
 | `expense_history` | 申請の変更・状態遷移の履歴（操作者・差分・メモ）（00025） | **追記のみ（UPDATE/DELETEをトリガーで拒否）** |
+| `expense_inventory_links`・`digital_assets`・`digital_asset_users` | 申請↔物品の対応（申請IDが主キー＝二重登録なし）／デジタルアセット（ライセンス形態・利用可能人数・契約期限・購入者・関連する申請。**秘密は保存しない**）／利用者と使っている制作（00031）。`expense_requests`に`classification`・`register_plan`（00031）・`paper_receipt`等（00030） | 分類は提案→管理者が確定 |
 | `expense_ai_usage` | AI補助の使用量（利用者・申請・用途`purpose`・モデル・トークン・金額）（00029） | 会話・商品情報は保存しない。月額・回数の上限の根拠 |
 | `sheet_sync_jobs`・`sheet_rows`・`sheet_sync_log` | 台帳（Google Sheets）への同期のジョブ（申請ごとに1件。pending/done/conflict/dead）／最後に書いた行の内容のハッシュ（手編集の検出）／同期の履歴（追記のみ）（00028） | 行番号は保存しない（申請IDで探す） |
 | `expense_receipts` | 領収書（申請ID・連番・DriveファイルID・Drive上の名前・元のファイル名・形式・サイズ・SHA-256・提出者・状態 submitted/verified/rejected/superseded・確認者・メモ）（00027） | **削除不可（トリガー）**。原本はDriveにありVPSには無い |

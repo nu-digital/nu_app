@@ -117,3 +117,43 @@ SELECT count(*) FROM expense_receipts WHERE request_id = $1 AND sha256 = $2 AND 
 
 -- name: SetRequestStatusSimple :one
 UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: SetClassification :one
+UPDATE expense_requests SET classification = $2, register_plan = $3, version = version + 1, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: GetInventoryLink :one
+SELECT * FROM expense_inventory_links WHERE request_id = $1;
+
+-- name: InsertInventoryLink :exec
+INSERT INTO expense_inventory_links (request_id, item_id, kind, quantity, registered_by) VALUES ($1,$2,$3,$4,$5);
+
+-- name: ListActiveInventoryNames :many
+SELECT id, name, category FROM inventory_items WHERE archived_at IS NULL;
+
+-- name: ListDigitalAssets :many
+SELECT a.*, COALESCE(p.display_name, '') AS purchaser_name, (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
+FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by ORDER BY a.name;
+
+-- name: GetDigitalAsset :one
+SELECT * FROM digital_assets WHERE id = $1;
+
+-- name: GetDigitalAssetByRequest :one
+SELECT * FROM digital_assets WHERE request_id = $1;
+
+-- name: CreateDigitalAsset :one
+INSERT INTO digital_assets (name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *;
+
+-- name: UpdateDigitalAsset :one
+UPDATE digital_assets SET name = $2, kind = $3, vendor = $4, url = $5, license_type = $6, seats = $7, purchased_on = $8, price_yen = $9, expires_on = $10, auto_renew = $11, note = $12, updated_at = now()
+WHERE id = $1 RETURNING *;
+
+-- name: ListAssetUsers :many
+SELECT u.user_id, COALESCE(p.display_name, '') AS display_name, u.project_id, COALESCE(pr.name, '') AS project_name
+FROM digital_asset_users u LEFT JOIN profiles p ON p.user_id = u.user_id LEFT JOIN projects pr ON pr.id = u.project_id WHERE u.asset_id = $1 ORDER BY display_name;
+
+-- name: DeleteAssetUsers :exec
+DELETE FROM digital_asset_users WHERE asset_id = $1;
+
+-- name: InsertAssetUser :exec
+INSERT INTO digital_asset_users (asset_id, user_id, project_id, added_by) VALUES ($1,$2,$3,$4);

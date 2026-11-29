@@ -272,6 +272,14 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| POST | `/expense/requests/{id}/classify` | Admin | 購入品の分類（inventory／digital_asset／expense_only）と、登録の準備（`plan`）を決める。承認時の「物品管理に追加しますか？」 |
+| POST | `/expense/requests/{id}/register-inventory` | Admin | 受領を確認して物品管理に登録（新規作成／既存の物品へ数量を追加。二重登録なし） |
+| POST | `/expense/requests/{id}/register-asset` | Admin | 購入申請からデジタルアセットとして登録（二重登録なし） |
+| GET | `/assets` | Member | デジタルアセット・ソフトウェア・ライセンスの一覧（秘密は保存・表示しない） |
+| POST | `/assets` | Admin | デジタルアセットの登録（申請と関係なく） |
+| GET | `/assets/{id}` | Member | デジタルアセットの詳細（利用者・使っている制作） |
+| PATCH | `/assets/{id}` | Admin | デジタルアセットの編集 |
+| PUT | `/assets/{id}/users` | Admin | 利用者と使っている制作（作品・イベント）の設定。利用可能人数を超えると422 |
 | POST | `/expense/requests/{id}/assist` | 申請者本人（下書き・差し戻し中のみ） | ぬるとの対話で申請の下書きを整える（AIが使えるのは下書きの更新だけ） |
 | GET | `/expense/sync` | Admin | 台帳（Google Sheets）への同期の状態（モード・件数・止まっているもの・直近の履歴） |
 | POST | `/expense/sync/{id}/retry` | Admin | 競合・失敗で止まった同期の再試行（{id}は申請ID） |
@@ -291,3 +299,5 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - `GET /expense/product-image?url=`: 同じ制限で画像（JPEG・PNG・WebP・GIF。マジックバイトで確認・2MiB）を取得して返す（`nosniff`・CSP sandbox）。取得した画像のDBへの保存は物品化（P6）のときに既存の画像処理を通す。
 - 台帳の同期: `GET /expense/sync` → `{mode, counts:{pending,done,conflict,dead}, stuck:[{number,status,attempts,lastError,updatedAt}], log:[{at,number,mode,action,detail}]}`（`mode`は`SHEETS_SYNC_MODE`）。`POST /expense/sync/{id}/retry`は`conflict`・`dead`を`pending`に戻す（手編集との競合は、シート側を直す・または元に戻してから再試行する）。同期は承認以降の申請だけを、申請ID（N列）で行を探して反映する。競合・失敗は通知`expense.sync_failed`。設計は design/phase3-accounting.md §19。
 - AI補助: `POST /expense/requests/{id}/assist` `{messages:[{role:"user"|"assistant",text}], product?:{title,siteName,brand,description,priceRaw,currency,url}}` → 200 `{reply, changed:[項目名], notes:[…], hints:[{ruleId,name,description}], draft:<申請>}`。`messages`は最大12件・各2000文字・合計8000文字で、最後は`user`。`product`は商品情報の読み取り結果（**信頼できないデータ**として扱う）。**AIが使えるのは`update_draft`だけ**（件名・購入先・URL・数量・単価・送料・割引・理由・目的の区分・カテゴリ名・作品/イベント名。申請の確定・承認・領収書の確認・金額の合計の指定はできない）。値は申請の入力と同じ検査（不正なら更新せず`notes`で知らせる）。会話の内容はサーバーに保存しない（使用量だけ`expense_ai_usage`）。**キー未設定・合算の予算が90%以上・ぬるがクレジット切れ・会計のAI補助だけの月額（既定$10）超過は503**、利用者ごとに1日30回・1分6回（429）、実Claude APIはテストで呼ばない。
+- 分類と登録: `GET /expense/requests/{id}`は管理者にだけ`classification:{classification,suggestion:{kind,confidence,rule},registerPlan,linkedItemId,assetId,duplicates:[{itemId,name}]}`を返す。**`suggestion`はキーワードの規則による提案で確定ではない**（判断できないときは`kind`が空）。`duplicates`は既存の物品との名前の類似（自動では結び付けない）。`POST .../classify` `{kind,plan?:{name,categoryId,quantity,location,description}}`で分類と**登録の準備**（承認時に決める）を保存。`POST .../register-inventory` `{received:true,existingItemId?,name?,categoryId?,quantity?,location?,description?}`は、**購入報告の後・`received:true`（実物の受領を確認）**のときだけ登録できる（準備の内容が既定。`existingItemId`があれば既存の物品（数量管理）へ数量を追加し、無ければ新しい物品（数量管理）を作る）。**1つの申請から二重に登録しない**（409 `ALREADY_REGISTERED`）。個体管理の物品への追加は409 `NOT_QUANTITY_MODE`。`POST .../register-asset` `{received:true,kind?,licenseType?,seats?,expiresOn?,...}`も同様（ライセンス形態を確認できなければ`unknown`のまま）。
+- デジタルアセット（`/assets`）: 名前・種類（asset/software/subscription/other）・購入元・URL・ライセンス形態（perpetual/subscription/personal/team/seat/unknown）・利用可能人数・購入日・金額・契約期限・自動更新・購入者・関連する申請・備考。**ライセンスキー・パスワードは保存しない**。一覧はメンバーに見えるが、アセットのファイル自体の配布ではない。

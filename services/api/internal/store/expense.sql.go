@@ -27,10 +27,72 @@ func (q *Queries) ActiveReceiptWithHash(ctx context.Context, arg ActiveReceiptWi
 	return count, err
 }
 
+const createDigitalAsset = `-- name: CreateDigitalAsset :one
+INSERT INTO digital_assets (name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at
+`
+
+type CreateDigitalAssetParams struct {
+	Name        string
+	Kind        string
+	Vendor      string
+	Url         string
+	LicenseType string
+	Seats       pgtype.Int4
+	PurchasedOn pgtype.Date
+	PriceYen    pgtype.Int8
+	ExpiresOn   pgtype.Date
+	AutoRenew   pgtype.Bool
+	PurchasedBy pgtype.UUID
+	RequestID   pgtype.UUID
+	Note        string
+	CreatedBy   pgtype.UUID
+}
+
+func (q *Queries) CreateDigitalAsset(ctx context.Context, arg CreateDigitalAssetParams) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, createDigitalAsset,
+		arg.Name,
+		arg.Kind,
+		arg.Vendor,
+		arg.Url,
+		arg.LicenseType,
+		arg.Seats,
+		arg.PurchasedOn,
+		arg.PriceYen,
+		arg.ExpiresOn,
+		arg.AutoRenew,
+		arg.PurchasedBy,
+		arg.RequestID,
+		arg.Note,
+		arg.CreatedBy,
+	)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createExpenseRequest = `-- name: CreateExpenseRequest :one
 INSERT INTO expense_requests (fiscal_year_id, kind, requester_id, category_id, purpose_kind, project_id, title, vendor, url,
   quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, reason, receipt_confirmed)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan
 `
 
 type CreateExpenseRequestParams struct {
@@ -108,6 +170,8 @@ func (q *Queries) CreateExpenseRequest(ctx context.Context, arg CreateExpenseReq
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
 	)
 	return i, err
 }
@@ -230,6 +294,15 @@ func (q *Queries) DeleteAllocationsNotIn(ctx context.Context, arg DeleteAllocati
 	return err
 }
 
+const deleteAssetUsers = `-- name: DeleteAssetUsers :exec
+DELETE FROM digital_asset_users WHERE asset_id = $1
+`
+
+func (q *Queries) DeleteAssetUsers(ctx context.Context, assetID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAssetUsers, assetID)
+	return err
+}
+
 const expenseSummaryItems = `-- name: ExpenseSummaryItems :many
 SELECT status, planned_total_yen, actual_total_yen, COALESCE(category_id::text, '')::text AS category, COALESCE(project_id::text, '')::text AS project
 FROM expense_requests WHERE fiscal_year_id = $1
@@ -287,8 +360,66 @@ func (q *Queries) FiscalYearForDate(ctx context.Context, startsOn pgtype.Date) (
 	return i, err
 }
 
+const getDigitalAsset = `-- name: GetDigitalAsset :one
+SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at FROM digital_assets WHERE id = $1
+`
+
+func (q *Queries) GetDigitalAsset(ctx context.Context, id pgtype.UUID) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, getDigitalAsset, id)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getDigitalAssetByRequest = `-- name: GetDigitalAssetByRequest :one
+SELECT id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at FROM digital_assets WHERE request_id = $1
+`
+
+func (q *Queries) GetDigitalAssetByRequest(ctx context.Context, requestID pgtype.UUID) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, getDigitalAssetByRequest, requestID)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getExpenseRequest = `-- name: GetExpenseRequest :one
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at FROM expense_requests WHERE id = $1
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan FROM expense_requests WHERE id = $1
 `
 
 func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -330,12 +461,14 @@ func (q *Queries) GetExpenseRequest(ctx context.Context, id pgtype.UUID) (Expens
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
 	)
 	return i, err
 }
 
 const getExpenseRequestForUpdate = `-- name: GetExpenseRequestForUpdate :one
-SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at FROM expense_requests WHERE id = $1 FOR UPDATE
+SELECT id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan FROM expense_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetExpenseRequestForUpdate(ctx context.Context, id pgtype.UUID) (ExpenseRequest, error) {
@@ -377,6 +510,8 @@ func (q *Queries) GetExpenseRequestForUpdate(ctx context.Context, id pgtype.UUID
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
 	)
 	return i, err
 }
@@ -395,6 +530,24 @@ func (q *Queries) GetFiscalYear(ctx context.Context, id pgtype.UUID) (FiscalYear
 		&i.EndsOn,
 		&i.BudgetYen,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getInventoryLink = `-- name: GetInventoryLink :one
+SELECT request_id, item_id, kind, quantity, registered_by, registered_at FROM expense_inventory_links WHERE request_id = $1
+`
+
+func (q *Queries) GetInventoryLink(ctx context.Context, requestID pgtype.UUID) (ExpenseInventoryLink, error) {
+	row := q.db.QueryRow(ctx, getInventoryLink, requestID)
+	var i ExpenseInventoryLink
+	err := row.Scan(
+		&i.RequestID,
+		&i.ItemID,
+		&i.Kind,
+		&i.Quantity,
+		&i.RegisteredBy,
+		&i.RegisteredAt,
 	)
 	return i, err
 }
@@ -448,6 +601,27 @@ func (q *Queries) GetReceipt(ctx context.Context, id pgtype.UUID) (ExpenseReceip
 	return i, err
 }
 
+const insertAssetUser = `-- name: InsertAssetUser :exec
+INSERT INTO digital_asset_users (asset_id, user_id, project_id, added_by) VALUES ($1,$2,$3,$4)
+`
+
+type InsertAssetUserParams struct {
+	AssetID   pgtype.UUID
+	UserID    pgtype.UUID
+	ProjectID pgtype.UUID
+	AddedBy   pgtype.UUID
+}
+
+func (q *Queries) InsertAssetUser(ctx context.Context, arg InsertAssetUserParams) error {
+	_, err := q.db.Exec(ctx, insertAssetUser,
+		arg.AssetID,
+		arg.UserID,
+		arg.ProjectID,
+		arg.AddedBy,
+	)
+	return err
+}
+
 const insertExpenseHistory = `-- name: InsertExpenseHistory :exec
 INSERT INTO expense_history (request_id, actor_id, action, from_status, to_status, diff, note) VALUES ($1,$2,$3,$4,$5,$6,$7)
 `
@@ -471,6 +645,29 @@ func (q *Queries) InsertExpenseHistory(ctx context.Context, arg InsertExpenseHis
 		arg.ToStatus,
 		arg.Diff,
 		arg.Note,
+	)
+	return err
+}
+
+const insertInventoryLink = `-- name: InsertInventoryLink :exec
+INSERT INTO expense_inventory_links (request_id, item_id, kind, quantity, registered_by) VALUES ($1,$2,$3,$4,$5)
+`
+
+type InsertInventoryLinkParams struct {
+	RequestID    pgtype.UUID
+	ItemID       pgtype.UUID
+	Kind         string
+	Quantity     int32
+	RegisteredBy pgtype.UUID
+}
+
+func (q *Queries) InsertInventoryLink(ctx context.Context, arg InsertInventoryLinkParams) error {
+	_, err := q.db.Exec(ctx, insertInventoryLink,
+		arg.RequestID,
+		arg.ItemID,
+		arg.Kind,
+		arg.Quantity,
+		arg.RegisteredBy,
 	)
 	return err
 }
@@ -525,6 +722,36 @@ func (q *Queries) InsertReceipt(ctx context.Context, arg InsertReceiptParams) (E
 	return i, err
 }
 
+const listActiveInventoryNames = `-- name: ListActiveInventoryNames :many
+SELECT id, name, category FROM inventory_items WHERE archived_at IS NULL
+`
+
+type ListActiveInventoryNamesRow struct {
+	ID       pgtype.UUID
+	Name     string
+	Category string
+}
+
+func (q *Queries) ListActiveInventoryNames(ctx context.Context) ([]ListActiveInventoryNamesRow, error) {
+	rows, err := q.db.Query(ctx, listActiveInventoryNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveInventoryNamesRow{}
+	for rows.Next() {
+		var i ListActiveInventoryNamesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Category); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllocations = `-- name: ListAllocations :many
 SELECT a.fiscal_year_id, a.category_id, a.amount_yen, c.name AS category_name
 FROM budget_allocations a JOIN expense_categories c ON c.id = a.category_id
@@ -552,6 +779,110 @@ func (q *Queries) ListAllocations(ctx context.Context, fiscalYearID pgtype.UUID)
 			&i.CategoryID,
 			&i.AmountYen,
 			&i.CategoryName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssetUsers = `-- name: ListAssetUsers :many
+SELECT u.user_id, COALESCE(p.display_name, '') AS display_name, u.project_id, COALESCE(pr.name, '') AS project_name
+FROM digital_asset_users u LEFT JOIN profiles p ON p.user_id = u.user_id LEFT JOIN projects pr ON pr.id = u.project_id WHERE u.asset_id = $1 ORDER BY display_name
+`
+
+type ListAssetUsersRow struct {
+	UserID      pgtype.UUID
+	DisplayName string
+	ProjectID   pgtype.UUID
+	ProjectName string
+}
+
+func (q *Queries) ListAssetUsers(ctx context.Context, assetID pgtype.UUID) ([]ListAssetUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAssetUsers, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetUsersRow{}
+	for rows.Next() {
+		var i ListAssetUsersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.ProjectID,
+			&i.ProjectName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDigitalAssets = `-- name: ListDigitalAssets :many
+SELECT a.id, a.name, a.kind, a.vendor, a.url, a.license_type, a.seats, a.purchased_on, a.price_yen, a.expires_on, a.auto_renew, a.purchased_by, a.request_id, a.note, a.created_by, a.created_at, a.updated_at, COALESCE(p.display_name, '') AS purchaser_name, (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
+FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by ORDER BY a.name
+`
+
+type ListDigitalAssetsRow struct {
+	ID            pgtype.UUID
+	Name          string
+	Kind          string
+	Vendor        string
+	Url           string
+	LicenseType   string
+	Seats         pgtype.Int4
+	PurchasedOn   pgtype.Date
+	PriceYen      pgtype.Int8
+	ExpiresOn     pgtype.Date
+	AutoRenew     pgtype.Bool
+	PurchasedBy   pgtype.UUID
+	RequestID     pgtype.UUID
+	Note          string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	PurchaserName string
+	UserCount     int32
+}
+
+func (q *Queries) ListDigitalAssets(ctx context.Context) ([]ListDigitalAssetsRow, error) {
+	rows, err := q.db.Query(ctx, listDigitalAssets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDigitalAssetsRow{}
+	for rows.Next() {
+		var i ListDigitalAssetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Vendor,
+			&i.Url,
+			&i.LicenseType,
+			&i.Seats,
+			&i.PurchasedOn,
+			&i.PriceYen,
+			&i.ExpiresOn,
+			&i.AutoRenew,
+			&i.PurchasedBy,
+			&i.RequestID,
+			&i.Note,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PurchaserName,
+			&i.UserCount,
 		); err != nil {
 			return nil, err
 		}
@@ -642,7 +973,7 @@ func (q *Queries) ListExpenseHistory(ctx context.Context, requestID pgtype.UUID)
 }
 
 const listExpenseRequests = `-- name: ListExpenseRequests :many
-SELECT r.id, r.seq, r.fiscal_year_id, r.kind, r.status, r.requester_id, r.category_id, r.purpose_kind, r.project_id, r.title, r.vendor, r.url, r.quantity, r.unit_price_yen, r.shipping_yen, r.discount_yen, r.planned_total_yen, r.actual_total_yen, r.reason, r.receipt_confirmed, r.rules_ack, r.reapproval_needed, r.submitted_at, r.decided_at, r.decided_by, r.purchased_on, r.settled_at, r.legacy_row_key, r.legacy_buyer_name, r.legacy_receipt_note, r.legacy_sheet_total_yen, r.legacy_flags, r.version, r.created_at, r.updated_at, COALESCE(p.display_name, '') AS requester_name
+SELECT r.id, r.seq, r.fiscal_year_id, r.kind, r.status, r.requester_id, r.category_id, r.purpose_kind, r.project_id, r.title, r.vendor, r.url, r.quantity, r.unit_price_yen, r.shipping_yen, r.discount_yen, r.planned_total_yen, r.actual_total_yen, r.reason, r.receipt_confirmed, r.rules_ack, r.reapproval_needed, r.submitted_at, r.decided_at, r.decided_by, r.purchased_on, r.settled_at, r.legacy_row_key, r.legacy_buyer_name, r.legacy_receipt_note, r.legacy_sheet_total_yen, r.legacy_flags, r.version, r.created_at, r.updated_at, r.classification, r.register_plan, COALESCE(p.display_name, '') AS requester_name
 FROM expense_requests r LEFT JOIN profiles p ON p.user_id = r.requester_id
 WHERE r.fiscal_year_id = $1 AND ($2::uuid IS NULL OR r.requester_id = $2) AND ($3::text = '' OR r.status = $3)
 ORDER BY r.created_at DESC LIMIT 500
@@ -690,6 +1021,8 @@ type ListExpenseRequestsRow struct {
 	Version             int32
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	Classification      pgtype.Text
+	RegisterPlan        []byte
 	RequesterName       string
 }
 
@@ -738,6 +1071,8 @@ func (q *Queries) ListExpenseRequests(ctx context.Context, arg ListExpenseReques
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Classification,
+			&i.RegisterPlan,
 			&i.RequesterName,
 		); err != nil {
 			return nil, err
@@ -901,11 +1236,66 @@ func (q *Queries) NextReceiptSeq(ctx context.Context, requestID pgtype.UUID) (in
 	return column_1, err
 }
 
+const setClassification = `-- name: SetClassification :one
+UPDATE expense_requests SET classification = $2, register_plan = $3, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan
+`
+
+type SetClassificationParams struct {
+	ID             pgtype.UUID
+	Classification pgtype.Text
+	RegisterPlan   []byte
+}
+
+func (q *Queries) SetClassification(ctx context.Context, arg SetClassificationParams) (ExpenseRequest, error) {
+	row := q.db.QueryRow(ctx, setClassification, arg.ID, arg.Classification, arg.RegisterPlan)
+	var i ExpenseRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Seq,
+		&i.FiscalYearID,
+		&i.Kind,
+		&i.Status,
+		&i.RequesterID,
+		&i.CategoryID,
+		&i.PurposeKind,
+		&i.ProjectID,
+		&i.Title,
+		&i.Vendor,
+		&i.Url,
+		&i.Quantity,
+		&i.UnitPriceYen,
+		&i.ShippingYen,
+		&i.DiscountYen,
+		&i.PlannedTotalYen,
+		&i.ActualTotalYen,
+		&i.Reason,
+		&i.ReceiptConfirmed,
+		&i.RulesAck,
+		&i.ReapprovalNeeded,
+		&i.SubmittedAt,
+		&i.DecidedAt,
+		&i.DecidedBy,
+		&i.PurchasedOn,
+		&i.SettledAt,
+		&i.LegacyRowKey,
+		&i.LegacyBuyerName,
+		&i.LegacyReceiptNote,
+		&i.LegacySheetTotalYen,
+		&i.LegacyFlags,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
+	)
+	return i, err
+}
+
 const setExpenseRequestStatus = `-- name: SetExpenseRequestStatus :one
 UPDATE expense_requests SET status = $2, submitted_at = COALESCE($3, submitted_at), decided_at = COALESCE($4, decided_at),
   decided_by = COALESCE($5, decided_by), purchased_on = COALESCE($6, purchased_on), actual_total_yen = COALESCE($7, actual_total_yen),
   reapproval_needed = $8, settled_at = COALESCE($9, settled_at), version = version + 1, updated_at = now()
-WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
+WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan
 `
 
 type SetExpenseRequestStatusParams struct {
@@ -969,6 +1359,8 @@ func (q *Queries) SetExpenseRequestStatus(ctx context.Context, arg SetExpenseReq
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
 	)
 	return i, err
 }
@@ -995,7 +1387,7 @@ func (q *Queries) SetReceiptStatus(ctx context.Context, arg SetReceiptStatusPara
 }
 
 const setRequestStatusSimple = `-- name: SetRequestStatusSimple :one
-UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
+UPDATE expense_requests SET status = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan
 `
 
 type SetRequestStatusSimpleParams struct {
@@ -1042,6 +1434,8 @@ func (q *Queries) SetRequestStatusSimple(ctx context.Context, arg SetRequestStat
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
 	)
 	return i, err
 }
@@ -1064,11 +1458,69 @@ func (q *Queries) SupersedeReceipt(ctx context.Context, arg SupersedeReceiptPara
 	return result.RowsAffected(), nil
 }
 
+const updateDigitalAsset = `-- name: UpdateDigitalAsset :one
+UPDATE digital_assets SET name = $2, kind = $3, vendor = $4, url = $5, license_type = $6, seats = $7, purchased_on = $8, price_yen = $9, expires_on = $10, auto_renew = $11, note = $12, updated_at = now()
+WHERE id = $1 RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at
+`
+
+type UpdateDigitalAssetParams struct {
+	ID          pgtype.UUID
+	Name        string
+	Kind        string
+	Vendor      string
+	Url         string
+	LicenseType string
+	Seats       pgtype.Int4
+	PurchasedOn pgtype.Date
+	PriceYen    pgtype.Int8
+	ExpiresOn   pgtype.Date
+	AutoRenew   pgtype.Bool
+	Note        string
+}
+
+func (q *Queries) UpdateDigitalAsset(ctx context.Context, arg UpdateDigitalAssetParams) (DigitalAsset, error) {
+	row := q.db.QueryRow(ctx, updateDigitalAsset,
+		arg.ID,
+		arg.Name,
+		arg.Kind,
+		arg.Vendor,
+		arg.Url,
+		arg.LicenseType,
+		arg.Seats,
+		arg.PurchasedOn,
+		arg.PriceYen,
+		arg.ExpiresOn,
+		arg.AutoRenew,
+		arg.Note,
+	)
+	var i DigitalAsset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.Vendor,
+		&i.Url,
+		&i.LicenseType,
+		&i.Seats,
+		&i.PurchasedOn,
+		&i.PriceYen,
+		&i.ExpiresOn,
+		&i.AutoRenew,
+		&i.PurchasedBy,
+		&i.RequestID,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateExpenseRequestDraft = `-- name: UpdateExpenseRequestDraft :one
 UPDATE expense_requests SET category_id = $2, purpose_kind = $3, project_id = $4, title = $5, vendor = $6, url = $7,
   quantity = $8, unit_price_yen = $9, shipping_yen = $10, discount_yen = $11, planned_total_yen = $12, reason = $13,
   receipt_confirmed = $14, version = version + 1, updated_at = now()
-WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at
+WHERE id = $1 RETURNING id, seq, fiscal_year_id, kind, status, requester_id, category_id, purpose_kind, project_id, title, vendor, url, quantity, unit_price_yen, shipping_yen, discount_yen, planned_total_yen, actual_total_yen, reason, receipt_confirmed, rules_ack, reapproval_needed, submitted_at, decided_at, decided_by, purchased_on, settled_at, legacy_row_key, legacy_buyer_name, legacy_receipt_note, legacy_sheet_total_yen, legacy_flags, version, created_at, updated_at, classification, register_plan
 `
 
 type UpdateExpenseRequestDraftParams struct {
@@ -1142,6 +1594,8 @@ func (q *Queries) UpdateExpenseRequestDraft(ctx context.Context, arg UpdateExpen
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Classification,
+		&i.RegisterPlan,
 	)
 	return i, err
 }
