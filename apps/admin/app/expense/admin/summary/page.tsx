@@ -6,6 +6,7 @@ import AppShell from "@/components/AppShell";
 import { AdminOnly, ExpenseNav, Money, isAdminRole } from "@/components/expense/Common";
 import { CategoryList, MonthlyBars, RecentList, StatusStack, TransferHistory } from "@/components/expense/Dashboard";
 import TransferForm from "@/components/expense/Transfer";
+import TransferPolicy from "@/components/expense/TransferPolicy";
 import Notice from "@/components/Notice";
 import Select from "@/components/ui/Select";
 import { Loading } from "@/components/ui/States";
@@ -125,7 +126,8 @@ function Body({ s, meta, onChanged }: { s: Summary; meta: Meta | null; onChanged
       <section className="panel" aria-labelledby="tr-title">
         <h2 id="tr-title">予算の振替</h2>
         <p className="hint">カテゴリのあいだで予算枠を移します。予算全体の額は変わりません。</p>
-        {s.categories && <TransferForm yearId={s.fiscalYear.id} categories={s.categories} targets={meta?.categories ?? []} limitPct={s.transferLimitPct ?? 30} onDone={onChanged} />}
+        {s.categories && <TransferForm yearId={s.fiscalYear.id} categories={s.categories} targets={meta?.categories ?? []} limitPct={s.transferLimitPct ?? 30} basis={s.transferLimitBasis} onDone={onChanged} />}
+        <TransferPolicy key={`${s.fiscalYear.id}-${s.transferLimitPct}-${s.transferLimitBasis}`} yearId={s.fiscalYear.id} pct={s.transferLimitPct ?? 30} basis={s.transferLimitBasis ?? "initial_outflow"} onDone={onChanged} />
         <h3>振替の履歴</h3>
         <TransferHistory rows={s.transfers ?? []} />
       </section>

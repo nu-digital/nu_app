@@ -99,3 +99,14 @@
 .sync-help { margin: var(--space-1) 0 0; }
 .sync-error { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 .sync-mode-note { margin-left: var(--space-2); }
+
+/* ---- 商品画像・予算振替の上限の設定・整合性の確認 ---- */
+.request-image-view { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; margin-bottom: var(--space-3); }
+.request-image-img { display: block; max-width: min(100%, 240px); max-height: 240px; height: auto; border-radius: var(--radius); object-fit: contain; background: var(--color-surface); }
+.request-image-view > div { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
+.request-image-cand { object-fit: cover; border-radius: var(--radius); }
+.request-image-form { display: grid; gap: var(--space-2); max-width: 560px; }
+.transfer-policy { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.policy-bases { padding-left: var(--space-5); }
+.asset-thumb { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius); background: var(--color-surface); }
+.asset-enrichment { margin-bottom: var(--space-3); }

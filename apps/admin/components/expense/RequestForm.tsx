@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import AssistPanel from "@/components/expense/AssistPanel";
+import { saveImageWithMessage } from "@/components/expense/RequestImage";
 import Notice from "@/components/Notice";
 import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
@@ -39,6 +40,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [read, setRead] = useState<{ state: "idle" | "busy" | "done" | "failed"; filled: string[]; hints: string[]; image: string; error: string }>({ state: "idle", filled: [], hints: [], image: "", error: "" });
+  const [imageSaved, setImageSaved] = useState(false);
   const [changed, setChanged] = useState<string[]>([]);
   const [product, setProduct] = useState<AssistProduct | null>(null);
   const [np, setNp] = useState<{ name: string; kind: Project["kind"] } | null>(null);
@@ -128,8 +130,25 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
       setBusy(false);
     }
   }
+  /** 読み取った商品画像を、申請（下書き）の商品画像として保存する。ぬると同じく、先に下書きを保存して申請IDを得る */
+  async function onSaveImage() {
+    if (busy || !read.image) return;
+    setBusy(true);
+    setError("");
+    try {
+      const id = await ensureSaved();
+      await saveImageWithMessage(id, { sourceUrl: read.image, pageUrl: f.url.trim() || undefined });
+      setImageSaved(true);
+      toast("success", "商品画像を保存しました。");
+    } catch (e) {
+      setError(describe(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function onRead() {
     if (!f.url.trim() || read.state === "busy") return;
+    setImageSaved(false);
     setRead({ state: "busy", filled: [], hints: [], image: "", error: "" });
     try {
       const { product: p, hints, finalUrl } = await readProduct(f.url.trim());
@@ -219,6 +238,12 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
             {read.image && (
               // eslint-disable-next-line @next/next/no-img-element
               <img className="expense-product-img" src={productImageUrl(read.image)} alt="読み取った商品の画像" width={160} height={160} />
+            )}
+            {read.image && (
+              <div className="expense-actions" data-testid="save-read-image">
+                <Button variant="default" fullWidth={false} disabled={busy || imageSaved} onClick={() => void onSaveImage()}>{imageSaved ? "商品画像を保存しました" : "この画像を申請に保存する"}</Button>
+                <p className="hint">サーバーに保存したコピーを、申請の商品画像にします（下書きとして保存されます）。権利者から求められたら削除します。</p>
+              </div>
             )}
           </div>
         )}

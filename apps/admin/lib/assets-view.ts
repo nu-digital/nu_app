@@ -8,6 +8,8 @@ export type AssetUser = { userId: string; displayName: string; projectId: string
 export type Asset = {
   id: string; name: string; kind: AssetKind; vendor: string; url: string; licenseType: LicenseType; seats: number | null; purchasedOn: string | null;
   priceYen: number | null; expiresOn: string | null; autoRenew: boolean | null; purchaser: string; requestId: string; note: string; userCount: number; users?: AssetUser[];
+  /** 画像と補完の状態（APIが返すときだけ。identified=確認済み／provisional=暫定／空=未補完） */
+  imageMediaId?: string; imageSourceUrl?: string; imageNote?: string; enrichmentStatus?: string;
 };
 export type AssetInput = {
   name: string; kind: AssetKind; vendor: string; url: string; licenseType: LicenseType; seats: number | null; purchasedOn: string; priceYen: number | null;
@@ -102,6 +104,14 @@ export function registerErrorText(e: unknown): string | null {
   if (x.code === "NOT_QUANTITY_MODE") return "個体管理の物品には数量を追加できません。新しい物品として登録するか、物品の画面で個体を登録してください。";
   if (x.code === "INVALID_STATE") return "購入報告のあとに登録できます。";
   return null;
+}
+
+// ---- 商品情報の補完の状態（会計台帳からの移行など。色だけに頼らず、記号と文字で示す） ----
+export type EnrichmentView = { key: "identified" | "provisional" | "none"; label: string; tone: Tone; icon: string; help: string };
+export function enrichmentView(status: string | undefined | null): EnrichmentView {
+  if (status === "identified") return { key: "identified", label: "確認済み", tone: "success", icon: "✓", help: "商品が特定され、情報を確認済みです。" };
+  if (status === "provisional") return { key: "provisional", label: "暫定（要確認）", tone: "warning", icon: "!", help: "自動で補った暫定の情報です。商品名・画像・出典が合っているか確認してください。" };
+  return { key: "none", label: "未補完", tone: "neutral", icon: "・", help: "商品の画像や説明は、まだ補われていません。" };
 }
 
 // ---- ぬるとの対話（申請の下書き補助） ----

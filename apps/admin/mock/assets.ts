@@ -2,6 +2,7 @@
 // 契約は docs/API.md「6. 会計」（services/api/internal/api/expense_assets.go・expense_assist.go）に合わせた簡易版。本物の認可の検査には使わない。
 // 実Claude APIは呼ばない。assist は規則ベースの偽の応答（文中の「◯円」「◯個」「件名は◯◯」を読む）。
 import type { MockResponse } from "./handler.ts";
+import { ENRICHED_ASSETS } from "./expense-extras.ts";
 import { ROLE_USERS, type Role } from "./fixtures.ts";
 
 type Kind = "inventory" | "digital_asset" | "expense_only";
@@ -54,7 +55,7 @@ export function createAssetsMock(db: Db, h: ExpenseHooks) {
   const userName = (id: string) => Object.values(ROLE_USERS).find((u) => u.id === id)?.displayName ?? "不明";
   const asView = (a: Asset, detail: boolean) => ({
     id: a.id, name: a.name, kind: a.kind, vendor: a.vendor, url: a.url, licenseType: a.licenseType, seats: a.seats, purchasedOn: a.purchasedOn, priceYen: a.priceYen, expiresOn: a.expiresOn,
-    autoRenew: a.autoRenew, purchaser: userName(a.purchaserId), requestId: a.requestId, note: a.note, userCount: a.users.length,
+    autoRenew: a.autoRenew, purchaser: userName(a.purchaserId), requestId: a.requestId, note: a.note, userCount: a.users.length, ...(ENRICHED_ASSETS[a.id] ?? {}),
     ...(detail && a.users.length ? { users: a.users.map((u) => ({ userId: u.userId, displayName: userName(u.userId), projectId: u.projectId, projectName: h.projects.find((p) => p.id === u.projectId)?.name ?? "" })) } : {}),
   });
   function checkAsset(b: Record<string, unknown>): string | null {
