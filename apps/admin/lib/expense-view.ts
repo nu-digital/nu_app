@@ -255,3 +255,22 @@ export const SYNC_STUCK: Record<string, { label: string; tone: Tone; help: strin
 export const syncStuckView = (s: string) => SYNC_STUCK[s] ?? SYNC_STUCK.pending;
 export const SYNC_ACTIONS: Record<string, string> = { upsert: "反映", update: "更新", insert: "追加", skip: "変更なし", conflict: "競合で停止", error: "失敗", dry_run: "試験運転", retry: "再試行" };
 export const syncActionLabel = (a: string) => SYNC_ACTIONS[a] ?? a;
+
+/** 作品・イベントの詳細（GET /expense/projects/{id}）。spending・requests は管理者と関係者だけ（canSeeSpending=false のときは無い）。 */
+export type ProjectDetail = {
+  id: string; name: string; kind: Project["kind"]; status: Project["status"]; note: string; contentId: string; startsOn: string | null; endsOn: string | null;
+  canSeeSpending: boolean; createdBy: PersonRefLite | null;
+  content?: { id: string; title: string; type: "article" | "project"; section: string; isPublished: boolean; hasUnpublishedChanges: boolean };
+  members: { userId: string; displayName: string; avatarMediaId: string; role: string }[];
+  assets: { id: string; name: string; vendor: string; url: string; usageScope: string; userCount: number }[];
+  items: { id: string; name: string; quantity: number }[];
+  spending?: { pendingOrApprovedYen: number; purchasedYen: number; settledYen: number; unsettledYen: number };
+  requests?: { id: string; number: string; title: string; status: ExpenseStatus; amountYen: number; actual: boolean; buyer: PersonRefLite | null; itemId: string; itemName: string; assetId: string; assetName: string }[];
+};
+
+/** 記事・作品の下書きを同時に作るときの、URL用の名前の初期値（日付＋乱数。公開時のURLになり作成後は変えられないので、画面で直せる）。 */
+export function suggestSlug(kind: "work" | "event" | "other", now: Date = new Date(), rand: () => number = Math.random): string {
+  const d = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const r = Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
+  return `${kind === "event" ? "event" : "work"}-${d}-${r}`;
+}

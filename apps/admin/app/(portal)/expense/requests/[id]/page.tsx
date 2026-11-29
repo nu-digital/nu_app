@@ -160,6 +160,7 @@ function Detail({ me }: { me: Me }) {
           <Money label="予定の合計" value={yen(r.plannedTotalYen)} note={`${r.quantity}個 × ${yen(r.unitPriceYen)}、送料 ${yen(r.shippingYen)}、割引 ${yen(r.discountYen)}`} />
           {r.actualTotalYen !== null && <Money label="実際の購入金額" value={yen(r.actualTotalYen)} note={r.purchasedOn ? `購入日 ${r.purchasedOn}` : undefined} />}
           <Money label="目的" value={purposeLabel(r.purposeKind)} note={project ? `${project.name}（${projectKindLabel(project.kind)}）` : r.projectId ? undefined : "紐付けなし"} />
+          {r.projectId && <div className="money"><dt>作品・イベントの詳細</dt><dd><Link href={`/projects/${r.projectId}`}>購入品・アセット・制作メンバー・支出を見る</Link></dd></div>}
           <Money label="カテゴリ" value={category?.name ?? "—"} />
           {r.vendor && <Money label="購入先" value={r.vendor} />}
           <div className="money"><dt>購入理由</dt><dd className="pre">{r.reason || "—"}</dd></div>

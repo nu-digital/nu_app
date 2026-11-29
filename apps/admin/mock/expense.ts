@@ -50,6 +50,7 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
   ];
   let seq = 0;
   const reqs: Req[] = [];
+  const allReqs = reqs; // 作品・イベントの詳細用の別名（handle 内で reqs を局所変数が覆うため）
   const hist: Record<string, Hist[]> = {};
   const receipts: Receipt[] = [];
   const nameOf = (id: string) => Object.values(ROLE_USERS).find((u) => u.id === id)?.displayName ?? "不明";
@@ -197,6 +198,28 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
       const pj = { id: `pj-${projects.length + 1}`, name, kind: String(b.kind), status: String(b.status || "planning") };
       projects.push(pj);
       return { status: 201, json: pj };
+    }
+    if ((m = p.match(/^\/expense\/projects\/([^/]+)$/)) && method === "GET") {
+      const pj = projects.find((x) => x.id === m![1]);
+      if (!pj) return err(404, "NOT_FOUND", "見つかりません");
+      const involved = isAdmin || pj.id === "pj-1"; // 簡易: 管理者と、展示の関係者（member）にだけ金額を見せる
+      const reqs = allReqs.filter((r) => r.projectId === pj.id && !["draft", "cancelled", "rejected", "returned"].includes(r.status));
+      const actual = (r: (typeof reqs)[number]) => ["purchased", "receipt_submitted", "receipt_verified", "settled"].includes(r.status);
+      const amt = (r: (typeof reqs)[number]) => (actual(r) ? (r.actualTotalYen ?? r.plannedTotalYen) : r.plannedTotalYen);
+      const purchasedYen = reqs.filter(actual).reduce((a, r) => a + amt(r), 0);
+      const settledYen = reqs.filter((r) => r.status === "settled").reduce((a, r) => a + amt(r), 0);
+      return { status: 200, json: {
+        id: pj.id, name: pj.name, kind: pj.kind, status: pj.status, note: "", contentId: pj.id === "pj-2" ? "c-draft" : "", startsOn: null, endsOn: null, canSeeSpending: involved,
+        createdBy: { userId: "u-admin", displayName: nameOf("u-admin"), avatarMediaId: "", linked: true },
+        ...(pj.id === "pj-2" ? { content: { id: "c-draft", title: pj.name, type: "project", section: "project", isPublished: false, hasUnpublishedChanges: false } } : {}),
+        members: [{ userId: "u-admin", displayName: nameOf("u-admin"), avatarMediaId: "", role: "この作品・イベントを登録" }, { userId: "u-editor", displayName: nameOf("u-editor"), avatarMediaId: "", role: "共同編集者" }],
+        assets: pj.id === "pj-2" ? [{ id: "as-1", name: "動画編集ソフト 年間ライセンス（架空）", vendor: "架空ソフト社", url: "", usageScope: "seat_limited", userCount: 1 }] : [],
+        items: [],
+        ...(involved ? {
+          spending: { pendingOrApprovedYen: reqs.filter((r) => !actual(r)).reduce((a, r) => a + amt(r), 0), purchasedYen, settledYen, unsettledYen: purchasedYen - settledYen },
+          requests: reqs.map((r) => ({ id: r.id, number: `EX-${String(r.seq).padStart(4, "0")}`, title: r.title, status: r.status, amountYen: amt(r), actual: actual(r), buyer: { userId: r.requesterId, displayName: nameOf(r.requesterId), avatarMediaId: "", linked: true }, itemId: "", itemName: "", assetId: "", assetName: "" })),
+        } : {}),
+      } };
     }
     if ((m = p.match(/^\/expense\/projects\/([^/]+)$/)) && method === "PATCH") {
       if (!isAdmin) return forbidden();

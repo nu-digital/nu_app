@@ -21,6 +21,7 @@ export function ExpenseNav({ admin }: { admin: boolean }) {
   const items = [
     { href: "/expense", label: "購入申請", on: path === "/expense" || (path.startsWith("/expense/requests") && !path.startsWith("/expense/admin")) },
     { href: "/expense/new", label: "新しく申請する", on: path === "/expense/new" },
+    { href: "/projects", label: "作品・イベント", on: path.startsWith("/projects") },
     ...(admin
       ? [
           { href: "/expense/admin", label: "承認・確認", on: path === "/expense/admin" },
