@@ -3,11 +3,18 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/nu-digital/nu_app/services/api/internal/media"
+	"github.com/nu-digital/nu_app/services/api/internal/safefetch"
 )
 
 func (e *env) post(a actor, path, body string) (int, map[string]any) {
@@ -177,5 +184,63 @@ func TestDigitalAssets(t *testing.T) {
 	}
 	if rec := e.as(root, "POST", "/assets", `{"name":"Adobe Creative Cloud","kind":"subscription","vendor":"Adobe","licenseType":"subscription","seats":3,"expiresOn":"2027-04-01","autoRenew":true}`); rec.Code != 201 {
 		t.Errorf("手動の登録: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// 購入申請の商品画像: サーバーがSSRF対策つきで取得して保存し、出典を記録する。申請者と管理者だけ。差し替え・削除できる。
+func TestRequestProductImage(t *testing.T) {
+	e, alice, bob, root, _, cat, proj := exSetup(t)
+	st, err := media.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e.media = st
+	im := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for x := 0; x < 32; x++ {
+		for y := 0; y < 32; y++ {
+			im.Set(x, y, color.RGBA{uint8(x * 8), uint8(y * 8), 90, 255})
+		}
+	}
+	var pngb bytes.Buffer
+	_ = png.Encode(&pngb, im)
+	e.fetcher = &fakeFetcher{res: safefetch.Result{FinalURL: "https://maker.example/a.png", ContentType: "image/png", Body: pngb.Bytes()}}
+	e.h = e.build()
+	_, r := e.exCreate(alice, fmt.Sprintf(`{"kind":"purchase","purposeKind":"event","categoryId":"%s","projectId":"%s","title":"ケーブル","quantity":1,"unitPriceYen":900,"reason":"展示","receiptConfirmed":true}`, cat, proj))
+	put := func(a actor, body string) (int, map[string]any) {
+		rec := e.as(a, "PUT", "/expense/requests/"+r.ID+"/image", body)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	if code, _ := put(bob, `{"sourceUrl":"https://maker.example/a.png"}`); code != 403 {
+		t.Errorf("他人が保存できた: %d", code)
+	}
+	if code, _ := put(alice, `{"sourceUrl":"http://169.254.169.254/x.png"}`); code != 422 {
+		t.Errorf("内部URL: %d", code)
+	}
+	if code, _ := put(alice, `{"sourceUrl":"javascript:1"}`); code != 422 {
+		t.Errorf("不正なURL: %d", code)
+	}
+	code, out := put(alice, `{"sourceUrl":"https://maker.example/a.png","pageUrl":"https://maker.example/p/1","note":"メーカー公式の画像。利用条件は未確認"}`)
+	if code != 200 || out["imageMediaId"] == "" || out["imageSourceUrl"] != "https://maker.example/p/1" || !strings.Contains(fmt.Sprint(out["imageNote"]), "利用条件") {
+		t.Fatalf("保存: %d %v", code, out)
+	}
+	var n int
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM media_assets WHERE id=$1 AND purpose='inventory'`, out["imageMediaId"]).Scan(&n)
+	if n != 1 {
+		t.Error("画像が保存されていない")
+	}
+	// 管理者も差し替え・削除できる
+	if code, _ := put(root, `{"sourceUrl":"https://maker.example/b.png"}`); code != 200 {
+		t.Errorf("管理者の差し替え: %d", code)
+	}
+	if rec := e.as(root, "DELETE", "/expense/requests/"+r.ID+"/image", ""); rec.Code != 200 || strings.Contains(rec.Body.String(), `"imageMediaId":"0`) {
+		t.Errorf("削除: %d %s", rec.Code, rec.Body)
+	}
+	var mid *string
+	_ = e.pool.QueryRow(context.Background(), `SELECT image_media_id::text FROM expense_requests WHERE id=$1`, r.ID).Scan(&mid)
+	if mid != nil {
+		t.Errorf("紐付けが残っている: %v", *mid)
 	}
 }

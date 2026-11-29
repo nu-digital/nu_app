@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"sort"
+	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -105,5 +107,65 @@ func runImportExpenseSheet(ctx context.Context, args []string, getenv func(strin
 		sort.Strings(rep.UnmappedBuyers)
 		fmt.Fprintf(stdout, "購入者が未割当（--buyers で対応付けてください）: %d 名\n", len(rep.UnmappedBuyers))
 	}
+	return 0
+}
+
+// nuctl suggest-buyer-map: 台帳の購入者名ごとに、メンバー（ログインID・表示名）との対応の**候補**をCSVで出す（読み取りだけ。DBにも台帳にも書かない）。
+//
+//	nuctl suggest-buyer-map --csv 支出管理.csv [--skip-blank-status] > 購入者の候補.csv
+//
+// 出力: 購入者名,件数,金額,候補のlogin_id,候補の表示名,一致度（100＝一致・70＝部分一致・0＝候補なし）。管理者が確認して、`購入者名,login_id`のCSV（`--buyers`）を作る。
+func runSuggestBuyerMap(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("suggest-buyer-map", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	csvPath := fs.String("csv", "", "支出管理シートをCSVで書き出したファイル")
+	skipBlank := fs.Bool("skip-blank-status", false, "購入状況が空の行を除外する")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	dsn := getenv("DATABASE_URL")
+	if dsn == "" || *csvPath == "" {
+		fmt.Fprintln(stderr, "DATABASE_URL と --csv が必要です")
+		return 2
+	}
+	f, err := os.Open(*csvPath)
+	if err != nil {
+		fmt.Fprintln(stderr, "CSVを開けません")
+		return 2
+	}
+	defer f.Close()
+	rows, err := expenseimport.ParseCSV(f)
+	if err != nil {
+		fmt.Fprintln(stderr, "失敗: "+err.Error())
+		return 3
+	}
+	items, _, _ := expenseimport.PlanWith(rows, *skipBlank)
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		fmt.Fprintln(stderr, "DB設定が不正です")
+		return 1
+	}
+	defer pool.Close()
+	rs, err := pool.Query(ctx, `SELECT u.login_id, COALESCE(p.display_name, '') FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.status = 'active' ORDER BY u.login_id`)
+	if err != nil {
+		fmt.Fprintln(stderr, "メンバーを読めません")
+		return 1
+	}
+	var members []expenseimport.Member
+	for rs.Next() {
+		var m expenseimport.Member
+		if err := rs.Scan(&m.LoginID, &m.DisplayName); err != nil {
+			rs.Close()
+			return 1
+		}
+		members = append(members, m)
+	}
+	rs.Close()
+	w := csv.NewWriter(stdout)
+	_ = w.Write([]string{"購入者名", "件数", "金額", "候補のlogin_id", "候補の表示名", "一致度"})
+	for _, c := range expenseimport.SuggestBuyers(items, members) {
+		_ = w.Write([]string{c.Buyer, strconv.Itoa(c.Count), strconv.FormatInt(c.AmountYen, 10), c.LoginID, c.DisplayName, strconv.Itoa(c.Score)})
+	}
+	w.Flush()
 	return 0
 }
