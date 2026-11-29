@@ -115,13 +115,13 @@ func run(log *slog.Logger) error {
 		}
 	}
 
-	// 申請のAI補助（Claude）。キーと月額の上限（EXPENSE_AI_MONTHLY_LIMIT_USD）が両方ないと無効。キーはログに出さない。
+	// 申請のAI補助（Claude）。キー（ぬると共通でよい）が無いと無効。予算はぬると合算（agent.api_usage）。キーはログに出さない。
 	var assistant assist.Chat
-	if cfg.ExpenseAIKey != "" && cfg.ExpenseAIMonthlyLimitUSD > 0 {
+	if cfg.ExpenseAIKey != "" {
 		assistant = assist.NewClaude(cfg.ExpenseAIKey, cfg.ExpenseAIModel)
-		log.Info("申請のAI補助を有効にしました", "model", cfg.ExpenseAIModel, "monthlyLimitUSD", cfg.ExpenseAIMonthlyLimitUSD)
+		log.Info("申請のAI補助を有効にしました（ぬると予算を合算）", "model", cfg.ExpenseAIModel)
 	} else {
-		log.Warn("EXPENSE_AI_API_KEYまたはEXPENSE_AI_MONTHLY_LIMIT_USDが未設定のため、申請のAI補助は無効です")
+		log.Warn("EXPENSE_AI_API_KEYが未設定のため、申請のAI補助は無効です")
 	}
 
 	// /healthz・/readyz（インフラ用）と /api/v1（認証付きAPI）を1つのサーバーで提供する。

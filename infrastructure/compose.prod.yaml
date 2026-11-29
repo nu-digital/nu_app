@@ -60,13 +60,13 @@ services:
       GOOGLE_OAUTH_REFRESH_TOKEN: ${GOOGLE_OAUTH_REFRESH_TOKEN:-}
       DRIVE_RECEIPTS_ROOT_FOLDER_ID: ${DRIVE_RECEIPTS_ROOT_FOLDER_ID:-}
       SHEETS_LEDGER_ID: ${SHEETS_LEDGER_ID:-}
-      # 申請のAI補助（Claude）。キーと月額の上限（ドル）の両方が設定されたときだけ有効。ぬるの予算（月$60のAPIクレジット）とは別に上限を決める（docs/design/phase3-accounting.md §20）
-      EXPENSE_AI_API_KEY: ${EXPENSE_AI_API_KEY:-}
+      # 申請のAI補助（Claude）。**ぬると同じAPIキー・同じ月額予算（既定$60）を合算で使う**（使用量はぬるの台帳 agent.api_usage に記録。docs/design/phase3-accounting.md §20）。
+      # EXPENSE_AI_API_KEY を設定しなければ、ぬるのキー（NUL_ANTHROPIC_API_KEY）を共通で使う。どちらも空なら無効。
+      EXPENSE_AI_API_KEY: ${EXPENSE_AI_API_KEY:-${NUL_ANTHROPIC_API_KEY:-}}
       EXPENSE_AI_MODEL: ${EXPENSE_AI_MODEL:-claude-sonnet-5-5}
-      EXPENSE_AI_MONTHLY_LIMIT_USD: ${EXPENSE_AI_MONTHLY_LIMIT_USD:-0}
-      SHEETS_LEDGER_TAB: ${SHEETS_LEDGER_TAB:-支出管理}
-      # 台帳への同期: off（既定）・dry-run（書き込まず履歴だけ）・on。本番のシートへ書くのは運用責任者の承認後（docs/design/phase3-accounting.md §19）
-      SHEETS_SYNC_MODE: ${SHEETS_SYNC_MODE:-off}
+      # 会計のAI補助だけの月額の上限（ドル。既定10）と、ぬるとの合算の予算（ドル。既定60。ぬる側の予算と揃える）
+      EXPENSE_AI_MONTHLY_LIMIT_USD: ${EXPENSE_AI_MONTHLY_LIMIT_USD:-10}
+      AI_SHARED_MONTHLY_LIMIT_USD: ${AI_SHARED_MONTHLY_LIMIT_USD:-60}
       MEDIA_DIR: /data/media
       GOMEMLIMIT: ${API_GOMEMLIMIT:-768MiB}
     mem_limit: ${API_MEM_LIMIT:-1g}

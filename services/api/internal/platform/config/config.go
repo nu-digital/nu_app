@@ -40,6 +40,8 @@ type Config struct {
 	// AI補助（申請の下書き）。キーは秘密。月額の上限（ドル）が0なら無効（キーがあっても使わない）。
 	ExpenseAIKey, ExpenseAIModel string
 	ExpenseAIMonthlyLimitUSD     float64
+	// ぬると会計のAI補助が合算で使う月額の予算（ドル。既定60。ぬるの予算と揃える）。
+	AISharedMonthlyLimitUSD float64
 }
 
 // Load は環境変数を読む。DATABASE_URL と APP_BASE_URL は必須（未設定なら起動しない）。
@@ -99,6 +101,13 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, errors.New("EXPENSE_AI_MONTHLY_LIMIT_USD は0〜1000の数値にしてください")
 		}
 		c.ExpenseAIMonthlyLimitUSD = f
+	}
+	if v := strings.TrimSpace(getenv("AI_SHARED_MONTHLY_LIMIT_USD")); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f <= 0 || f > 10000 {
+			return Config{}, errors.New("AI_SHARED_MONTHLY_LIMIT_USD は0より大きい数値にしてください")
+		}
+		c.AISharedMonthlyLimitUSD = f
 	}
 	c.MediaDir = strings.TrimSpace(getenv("MEDIA_DIR"))
 	if c.MediaDir != "" && !strings.HasPrefix(c.MediaDir, "/") {

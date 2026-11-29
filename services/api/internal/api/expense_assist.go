@@ -137,8 +137,7 @@ func (s *server) assistDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit := int64(s.Cfg.ExpenseAIMonthlyLimitUSD * 1_000_000)
-	if s.Assist == nil || limit <= 0 {
+	if s.Assist == nil {
 		httpx.Error(w, r, http.StatusServiceUnavailable, "ASSIST_DISABLED", "AI補助はまだ設定されていません。手入力で申請できます")
 		return
 	}
@@ -170,15 +169,8 @@ func (s *server) assistDraft(w http.ResponseWriter, r *http.Request) {
 	// 回数・月額の上限（利用者ごとに1日30回・1分6回。月額は設定した上限まで）
 	ctx := r.Context()
 	var day, minute int
-	var month int64
-	jst := time.Now().In(jstTZ())
-	monthStart := time.Date(jst.Year(), jst.Month(), 1, 0, 0, 0, 0, jst.Location())
 	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE at >= $2), count(*) FILTER (WHERE at >= $3) FROM expense_ai_usage WHERE user_id = $1 AND at >= $2`,
 		a.Identity.UserID, time.Now().Add(-24*time.Hour), time.Now().Add(-time.Minute)).Scan(&day, &minute); err != nil {
-		s.internal(w, r)
-		return
-	}
-	if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(sum(cost_micro_usd), 0) FROM expense_ai_usage WHERE at >= $1`, monthStart).Scan(&month); err != nil {
 		s.internal(w, r)
 		return
 	}
@@ -186,7 +178,10 @@ func (s *server) assistDraft(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "AI補助の利用が多すぎます。少し待つか、手入力で進めてください")
 		return
 	}
-	if month+assistCallReserve > limit {
+	if ok, err := s.assistBudgetOK(ctx); err != nil {
+		s.internal(w, r) // 台帳を読めないときは呼ばない（安全側）
+		return
+	} else if !ok {
 		httpx.Error(w, r, http.StatusServiceUnavailable, "ASSIST_BUDGET", "今月のAI補助の利用枠を使い切りました。手入力で申請できます")
 		return
 	}
@@ -234,8 +229,7 @@ func (s *server) assistDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cost := assist.CostMicroUSD(resp.Model, resp.Usage)
-	_, _ = s.Pool.Exec(ctx, `INSERT INTO expense_ai_usage (user_id, request_id, model, input_tokens, output_tokens, cost_micro_usd) VALUES ($1,$2,$3,$4,$5,$6)`,
-		a.Identity.UserID, id, trunc(resp.Model, 64), resp.Usage.InputTokens, resp.Usage.OutputTokens, cost)
+	s.recordAssistUsage(ctx, a.Identity.UserID, id, resp, cost)
 
 	// 道具の呼び出しは最大1回（update_draft）だけ見る。引数は信頼せず、通常の入力検査を通す
 	notes := []string{}
@@ -404,4 +398,65 @@ func (s *server) applyDraftUpdate(cur store.ExpenseRequest, up draftUpdate, cats
 		return store.UpdateExpenseRequestDraftParams{ID: before.ID, CategoryID: c.category, PurposeKind: in.PurposeKind, ProjectID: c.project, Title: c.title, Vendor: c.vendor, Url: c.url,
 			Quantity: int32(in.Quantity), UnitPriceYen: in.UnitPriceYen, ShippingYen: in.ShippingYen, DiscountYen: in.DiscountYen, PlannedTotalYen: c.total, Reason: c.reason, ReceiptConfirmed: before.ReceiptConfirmed}
 	}, changed, notes, nil
+}
+
+// ぬる（services/agent）と会計のAI補助は、**同じAPIキー・同じ月額予算（既定$60）を合算で使う**。台帳はぬるの`agent.api_usage`（purpose='expense_assist'で記録）。
+// ぬるの予算の追跡（段階: 70%で節約・90%でOpus停止・100%で停止）がこの記録も数えるので、会計のAI補助の使い過ぎはぬるにも効く（逆も同じ）。
+const (
+	defaultSharedLimitMicro = 60_000_000 // ぬるの既定（budget.Config.LimitMicro）と同じ。変えるときは両方（AI_SHARED_MONTHLY_LIMIT_USD と ぬる側）を揃える
+	assistStopPercent       = 90         // 合算が予算の90%に達したら、会計のAI補助は呼ばない（残りはぬるのために残す）
+	defaultAssistCapMicro   = 10_000_000 // 会計のAI補助だけの月額の上限（既定$10。EXPENSE_AI_MONTHLY_LIMIT_USD）
+)
+
+func (s *server) sharedLimitMicro() int64 {
+	if s.Cfg.AISharedMonthlyLimitUSD > 0 {
+		return int64(s.Cfg.AISharedMonthlyLimitUSD * 1_000_000)
+	}
+	return defaultSharedLimitMicro
+}
+
+func (s *server) assistCapMicro() int64 {
+	if s.Cfg.ExpenseAIMonthlyLimitUSD > 0 {
+		return int64(s.Cfg.ExpenseAIMonthlyLimitUSD * 1_000_000)
+	}
+	return defaultAssistCapMicro
+}
+
+// budgetPeriodStart はぬると同じ予算期間の始まり（毎月1日0時JST。ぬるの既定のAnchorDay=1）。
+func budgetPeriodStart(now time.Time) time.Time {
+	n := now.In(jstTZ())
+	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, jstTZ())
+}
+
+// assistBudgetOK は、会計のAI補助を呼んでよいか。次を**すべて**満たすときだけ:
+//  1. ぬるとの合算（agent.api_usage）＋この呼び出しの最大見積もりが、予算の90%以内（ぬる側の段階を先取り）
+//  2. ぬるが「APIクレジット切れ」で寝ていない（agent.settings の budget.exhausted_until）
+//  3. 会計のAI補助だけの月額（既定$10）＋最大見積もりが上限以内
+func (s *server) assistBudgetOK(ctx context.Context) (bool, error) {
+	start := budgetPeriodStart(time.Now())
+	var shared, mine int64
+	if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(sum(cost_micro_usd), 0), COALESCE(sum(cost_micro_usd) FILTER (WHERE purpose = 'expense_assist'), 0) FROM agent.api_usage WHERE ts >= $1`, start).Scan(&shared, &mine); err != nil {
+		return false, err
+	}
+	if shared+assistCallReserve > s.sharedLimitMicro()*assistStopPercent/100 || mine+assistCallReserve > s.assistCapMicro() {
+		return false, nil
+	}
+	var untilStr string
+	if err := s.Pool.QueryRow(ctx, `SELECT value #>> '{}' FROM agent.settings WHERE key = 'budget.exhausted_until'`).Scan(&untilStr); err == nil {
+		if until, perr := time.Parse(time.RFC3339, untilStr); perr == nil && time.Now().Before(until) {
+			return false, nil // ぬるがAPIクレジット切れで寝ている間は、会計のAI補助も呼ばない
+		}
+	}
+	return true, nil
+}
+
+// recordAssistUsage は使用量を記録する: 予算の合算用にぬるの台帳（agent.api_usage）へ、利用者ごとの回数制限・監査用に expense_ai_usage へ。本文は保存しない。
+func (s *server) recordAssistUsage(ctx context.Context, user, request pgtype.UUID, resp assist.Response, cost int64) {
+	model := trunc(resp.Model, 64)
+	if model == "" {
+		model = "unknown"
+	}
+	_, _ = s.Pool.Exec(ctx, `INSERT INTO agent.api_usage (model, purpose, input_tokens, output_tokens, cost_micro_usd) VALUES ($1, 'expense_assist', $2, $3, $4)`, model, resp.Usage.InputTokens, resp.Usage.OutputTokens, cost)
+	_, _ = s.Pool.Exec(ctx, `INSERT INTO expense_ai_usage (user_id, request_id, model, input_tokens, output_tokens, cost_micro_usd) VALUES ($1,$2,$3,$4,$5,$6)`,
+		user, request, model, resp.Usage.InputTokens, resp.Usage.OutputTokens, cost)
 }

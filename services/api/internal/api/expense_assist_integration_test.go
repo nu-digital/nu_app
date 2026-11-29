@@ -42,7 +42,6 @@ func assistSetup(t *testing.T) (*env, actor, actor, actor, string, *fakeAssist, 
 	e, alice, bob, root, _, cat, proj := exSetup(t)
 	f := &fakeAssist{}
 	e.assist = f
-	e.cfg.ExpenseAIMonthlyLimitUSD = 1
 	e.h = e.build()
 	_, r := e.exCreate(alice, `{"kind":"purchase","purposeKind":"event","categoryId":"`+cat+`","projectId":"`+proj+`","title":"","quantity":1,"unitPriceYen":0,"reason":"","receiptConfirmed":false}`)
 	return e, alice, bob, root, r.ID, f, cat
@@ -175,13 +174,7 @@ func TestAssistAccessLimitsAndDisabled(t *testing.T) {
 	if code, out := e.assistCall(alice, id, userMsg); code != 503 || out["error"].(map[string]any)["code"] != "ASSIST_BUDGET" {
 		t.Errorf("月額の上限: %d %v", code, out)
 	}
-	// 上限0・AI未設定は無効（503）
-	e.cfg.ExpenseAIMonthlyLimitUSD = 0
-	e.h = e.build()
-	if code, out := e.assistCall(alice, id, userMsg); code != 503 || out["error"].(map[string]any)["code"] != "ASSIST_DISABLED" {
-		t.Errorf("上限0: %d %v", code, out)
-	}
-	e.cfg.ExpenseAIMonthlyLimitUSD = 1
+	e.cfg.ExpenseAIMonthlyLimitUSD = 0 // 0は既定（$10）。無効にはならない
 	e.assist = nil
 	e.h = e.build()
 	if code, _ := e.assistCall(alice, id, userMsg); code != 503 {
@@ -199,5 +192,52 @@ func TestAssistAccessLimitsAndDisabled(t *testing.T) {
 	f.err = assist.ErrCreditExhausted
 	if code, out := e.assistCall(alice, id, userMsg); code != 503 || out["error"].(map[string]any)["code"] != "ASSIST_BUDGET" {
 		t.Errorf("残高切れ: %d %v", code, out)
+	}
+}
+
+// ぬると合算の予算: 使用量はぬるの台帳（agent.api_usage）に記録される。合算が予算の90%に達する・ぬるがクレジット切れで寝ている・会計のAI補助だけの上限を超える、のいずれでも呼ばない。
+func TestAssistSharesBudgetWithNul(t *testing.T) {
+	e, alice, _, _, id, f, _ := assistSetup(t)
+	f.resp = toolResp("OK", `{"title":"A"}`)
+	ctx := context.Background()
+	if code, _ := e.assistCall(alice, id, userMsg); code != 200 {
+		t.Fatalf("通常: %d", code)
+	}
+	var n int
+	var purpose string
+	var cost int64
+	_ = e.pool.QueryRow(ctx, `SELECT count(*), max(purpose), max(cost_micro_usd) FROM agent.api_usage`).Scan(&n, &purpose, &cost)
+	if n != 1 || purpose != "expense_assist" || cost != 4000 {
+		t.Errorf("ぬるの台帳に記録されない: %d %q %d", n, purpose, cost)
+	}
+	// ぬるが予算の大半を使っている（合算が約90%＝53.98M＋記録済みの会計分。呼び出しの最大見積もり3セントを足すと90%を超える）→ 呼ばない
+	e.pool.Exec(ctx, `DELETE FROM expense_ai_usage`)
+	e.pool.Exec(ctx, `INSERT INTO agent.api_usage (model, purpose, input_tokens, output_tokens, cost_micro_usd) VALUES ('claude-sonnet-5-5','chat',1,1,53980000)`)
+	if code, out := e.assistCall(alice, id, userMsg); code != 503 || out["error"].(map[string]any)["code"] != "ASSIST_BUDGET" {
+		t.Errorf("合算の90%%: %d %v", code, out)
+	}
+	// 余裕がある（ぬるが半分）→ 呼べる
+	e.pool.Exec(ctx, `DELETE FROM agent.api_usage WHERE purpose='chat'`)
+	e.pool.Exec(ctx, `INSERT INTO agent.api_usage (model, purpose, input_tokens, output_tokens, cost_micro_usd) VALUES ('claude-sonnet-5-5','chat',1,1,30000000)`)
+	if code, _ := e.assistCall(alice, id, userMsg); code != 200 {
+		t.Errorf("余裕があるのに呼べない: %d", code)
+	}
+	// ぬるがクレジット切れで寝ている間は呼ばない
+	e.pool.Exec(ctx, `INSERT INTO agent.settings (key, value) VALUES ('budget.exhausted_until', to_jsonb(to_char(now() + interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))`)
+	if code, out := e.assistCall(alice, id, userMsg); code != 503 || out["error"].(map[string]any)["code"] != "ASSIST_BUDGET" {
+		t.Errorf("クレジット切れ: %d %v", code, out)
+	}
+	e.pool.Exec(ctx, `DELETE FROM agent.settings WHERE key='budget.exhausted_until'`)
+	// 会計のAI補助だけの上限（既定$10）: 会計分が$10近いと呼ばない（合算は余裕があっても）
+	e.pool.Exec(ctx, `DELETE FROM agent.api_usage`)
+	e.pool.Exec(ctx, `INSERT INTO agent.api_usage (model, purpose, input_tokens, output_tokens, cost_micro_usd) VALUES ('claude-sonnet-5-5','expense_assist',1,1,9980000)`)
+	if code, out := e.assistCall(alice, id, userMsg); code != 503 || out["error"].(map[string]any)["code"] != "ASSIST_BUDGET" {
+		t.Errorf("会計の個別上限: %d %v", code, out)
+	}
+	// 先月の使用量は数えない（予算期間は毎月1日JST始まり。ぬると同じ）
+	e.pool.Exec(ctx, `DELETE FROM agent.api_usage`)
+	e.pool.Exec(ctx, `INSERT INTO agent.api_usage (ts, model, purpose, input_tokens, output_tokens, cost_micro_usd) VALUES (now() - interval '40 days','claude-sonnet-5-5','chat',1,1,59000000)`)
+	if code, _ := e.assistCall(alice, id, userMsg); code != 200 {
+		t.Errorf("先月の使用量で止まった: %d", code)
 	}
 }

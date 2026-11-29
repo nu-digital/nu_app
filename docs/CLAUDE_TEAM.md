@@ -12,7 +12,9 @@
 
 ## 例外: AIメンバー「ぬる」の実行時のAPI（2026-11-26、運用責任者が明示的に許可）
 
-上の「APIキーによる利用は内包使用量の代替にしない」「APIへの切り替えは明示許可なしに行わない」は、**Claude Codeでの開発作業**の方針で、変わらない。例外として、**ぬる（`services/agent`）が本番で動くとき**のClaude API（Teamプラン付属のAPIクレジット $60/月）の利用だけを許可した（[DECISIONS D15](DECISIONS.md)）。追加課金はしない（Consoleに支払い方法を登録しない・auto-reloadを使わない）。上限はコードで守る。**開発作業・CI・テストでは、実際のClaude APIを呼ばない**（テストは偽のクライアントで行う）。APIキーはVPSのsecretにだけ置き、運用責任者が自分で置く。
+上の「APIキーによる利用は内包使用量の代替にしない」「APIへの切り替えは明示許可なしに行わない」は、**Claude Codeでの開発作業**の方針で、変わらない。例外として、**ぬる（`services/agent`）が本番で動くとき**のClaude API（Teamプラン付属のAPIクレジット $60/月）の利用だけを許可した（[DECISIONS D15](DECISIONS.md)）。追加課金はしない（Consoleに支払い方法を登録しない・auto-reloadを使わない）。上限はコードで守る。
+
+**追記（2026-11-29、運用責任者が明示的に許可）**: 会計機能の**申請のAI補助**（`services/api`。申請者の下書きを整える。[design/phase3-accounting.md §20](design/phase3-accounting.md)）も、**同じAPIキー・同じ月額予算（$60）を合算で**使ってよい。使用量はぬるの台帳（`agent.api_usage`、`purpose='expense_assist'`）に記録し、合算が予算の90%に達したら会計側が止まる（ぬるの段階制御はそのまま）。追加課金・支払い方法の登録・auto-reloadをしない点、開発・CI・テストで実Claude APIを呼ばない点は変わらない。**開発作業・CI・テストでは、実際のClaude APIを呼ばない**（テストは偽のクライアントで行う）。APIキーはVPSのsecretにだけ置き、運用責任者が自分で置く。
 
 ## モデルの選択
 
