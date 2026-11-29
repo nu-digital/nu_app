@@ -79,7 +79,7 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] キーボードだけでログインできる`, true);
       const h1 = await page.getByRole('heading', { level: 1 }).innerText();
       check(`[${label}] ランチャーに表示名が出る`, h1.includes(o.memberName), h1);
-      check(`[${label}] 全員共通のカードが6枚あり、すべての機能が開ける（準備中のカードは無い）`, (await page.locator('.tiles li').count()) === 6 && (await page.getByText('準備中').count()) === 0);
+      check(`[${label}] 全員共通のカードが7枚あり、すべての機能が開ける（準備中のカードは無い）`, (await page.locator('.tiles li').count()) === 7 && (await page.getByText('準備中').count()) === 0);
       // メインビジュアル（公開中の作品・記事の画像、無ければ団体写真）が表示されるまで待つ。画面の外の遅延読み込みの画像は対象外
       await page.locator('[data-testid="hero-slide"] img').first().waitFor();
       const brokenNow = () => page.evaluate(() => [...document.images].filter((i) => i.loading !== 'lazy' && (!i.complete || i.naturalWidth === 0)).map((i) => i.getAttribute('src')));
@@ -102,6 +102,11 @@ export async function runAdminUiE2E(o) {
       await page.goto(adminUrl + '/expense/admin');
       await page.getByText('管理者向けの画面です').waitFor();
       check(`[${label}] 会計の管理画面は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: '承認する' }).count()) === 0);
+      // デジタルアセット: 一覧が開け（空のときは案内）、メンバーには登録の操作が出ない。横溢れなし
+      await page.goto(adminUrl + '/assets');
+      await page.getByRole('heading', { name: 'デジタルアセット', level: 1 }).waitFor();
+      check(`[${label}] デジタルアセットの画面が開け、横溢れがない`, (await overflow()) <= 0, `overflow=${await overflow()}`);
+      check(`[${label}] デジタルアセットの登録は、メンバーには出ない`, (await page.getByRole('button', { name: 'アセットを登録する' }).count()) === 0);
       // 予算ダッシュボード・台帳の同期（管理者向け）も、メンバーには案内だけ（操作の部品が出ない）
       for (const path of ['/expense/admin/summary', '/expense/admin/sync']) {
         await page.goto(adminUrl + path);

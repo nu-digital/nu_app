@@ -13,7 +13,7 @@ const page = <T>(items: T[]) => ({ items, nextCursor: null });
 export function createMock(opts: MockOptions = {}) {
   const db = seed();
   let uploadSeq = 0;
-  const expenseApi = createExpenseMock(db.now);
+  const expenseApi = createExpenseMock(db.now, db);
   const isAdmin = (r: Role) => r === "admin" || r === "owner";
   const isEditor = (r: Role) => r !== "member";
 

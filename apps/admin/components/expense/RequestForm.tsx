@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import AssistPanel from "@/components/expense/AssistPanel";
 import Notice from "@/components/Notice";
 import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
@@ -11,6 +12,7 @@ import TextField from "@/components/ui/TextField";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { describe } from "@/lib/api";
+import type { AssistProduct } from "@/lib/assets";
 import {
   KINDS, PURPOSES, PROJECT_KINDS, createProject, createRequest, getMeta, hintTexts, matchHints, productErrorText, needsProject, previewTotal, productImageUrl, readProduct, transition, updateRequest, yen,
   type ExpenseRequest, type Kind, type Meta, type Project, type PurposeKind, type RequestInput,
@@ -19,6 +21,8 @@ import {
 type Form = { kind: Kind; purposeKind: PurposeKind; categoryId: string; projectId: string; title: string; vendor: string; url: string; quantity: string; unit: string; shipping: string; discount: string; reason: string; receiptConfirmed: boolean };
 
 const EMPTY: Form = { kind: "purchase", purposeKind: "work", categoryId: "", projectId: "", title: "", vendor: "", url: "", quantity: "1", unit: "", shipping: "0", discount: "0", reason: "", receiptConfirmed: false };
+/** フォームの項目 → API（ぬるの変更の項目名） */
+const API_KEY: Record<string, string> = { quantity: "quantity", unit: "unitPriceYen", shipping: "shippingYen", discount: "discountYen" };
 const num = (s: string) => (s.trim() === "" ? 0 : Math.trunc(Number(s)));
 const fromRequest = (r: ExpenseRequest): Form => ({
   kind: r.kind, purposeKind: r.purposeKind, categoryId: r.categoryId, projectId: r.projectId, title: r.title, vendor: r.vendor, url: r.url, quantity: String(r.quantity),
@@ -35,6 +39,8 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [read, setRead] = useState<{ state: "idle" | "busy" | "done" | "failed"; filled: string[]; hints: string[]; image: string; error: string }>({ state: "idle", filled: [], hints: [], image: "", error: "" });
+  const [changed, setChanged] = useState<string[]>([]);
+  const [product, setProduct] = useState<AssistProduct | null>(null);
   const [np, setNp] = useState<{ name: string; kind: Project["kind"] } | null>(null);
 
   useEffect(() => {
@@ -44,7 +50,11 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
       alive = false;
     };
   }, []);
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((c) => ({ ...c, [k]: v }));
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => {
+    setF((c) => ({ ...c, [k]: v }));
+    setChanged((c) => (c.length ? c.filter((x) => x !== (API_KEY[k] ?? k)) : c)); // 自分で直したら、ぬるの変更の強調を外す
+  };
+  const chg = (k: string) => (changed.includes(k) ? "chg" : undefined);
   const total = previewTotal(Math.max(1, num(f.quantity)), num(f.unit), num(f.shipping), num(f.discount));
   // 新規のときは、カテゴリの初期値として「物品」（なければ先頭）を選んでおく
   const categoryId = f.categoryId || (meta?.categories.find((x) => x.name === "物品")?.id ?? meta?.categories[0]?.id ?? "");
@@ -73,6 +83,16 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
     const r = savedId ? await updateRequest(savedId, input) : await createRequest(input);
     setSavedId(r.id);
     return r;
+  }
+  /** ぬるに相談する前に、今の入力を下書きとして保存して、申請IDを得る */
+  async function ensureSaved(): Promise<string> {
+    const r = await save();
+    if (!r) throw new Error("下書きを保存できませんでした。");
+    return r.id;
+  }
+  function onAssistDraft(d: ExpenseRequest, keys: string[]) {
+    setF(fromRequest(d));
+    setChanged(keys);
   }
   async function onSaveDraft() {
     if (busy) return;
@@ -112,7 +132,8 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
     if (!f.url.trim() || read.state === "busy") return;
     setRead({ state: "busy", filled: [], hints: [], image: "", error: "" });
     try {
-      const { product: p, hints } = await readProduct(f.url.trim());
+      const { product: p, hints, finalUrl } = await readProduct(f.url.trim());
+      setProduct(p ? { title: p.title, siteName: p.siteName, brand: p.brand, description: p.description, priceRaw: p.priceRaw, currency: p.currency, url: finalUrl || f.url.trim() } : null);
       const filled: string[] = [];
       setF((c) => {
         const n = { ...c };
@@ -144,6 +165,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
   }
 
   return (
+    <div className="expense-with-assist">
     <form className="expense-form" onSubmit={(e) => { e.preventDefault(); void onSubmit(); }} noValidate>
       {error && <Notice kind="error">{error}</Notice>}
 
@@ -152,7 +174,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
         <Select id="f-kind" label="種類" value={f.kind} onChange={(v) => set("kind", v as Kind)}>
           {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
         </Select>
-        <div className="field" role="group" aria-labelledby="f-purpose-l">
+        <div className={`field ${chg("purposeKind") ?? ""}`} role="group" aria-labelledby="f-purpose-l">
           <span className="label" id="f-purpose-l">目的</span>
           <div className="chips">
             {PURPOSES.map((p) => (
@@ -162,7 +184,7 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
           <p className="hint">{PURPOSES.find((p) => p.value === f.purposeKind)?.hint}。予算は「作品・イベント」のために使います。</p>
         </div>
         {(requireProject || f.projectId) && (
-          <div className="field">
+          <div className={`field ${chg("projectId") ?? ""}`}>
             <Select id="f-project" label={requireProject ? "作品・イベント（必須）" : "作品・イベント（任意）"} value={f.projectId} onChange={(v) => set("projectId", v)}>
               <option value="">選んでください</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -170,15 +192,17 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
             <Button variant="default" fullWidth={false} onClick={() => setNp({ name: "", kind: f.purposeKind === "event" ? "event" : "work" })}>ない場合は新しく登録する</Button>
           </div>
         )}
-        <Select id="f-cat" label="カテゴリ" value={categoryId} onChange={(v) => set("categoryId", v)}>
-          {(meta?.categories ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </Select>
+        <div className={chg("categoryId")}>
+          <Select id="f-cat" label="カテゴリ" value={categoryId} onChange={(v) => set("categoryId", v)}>
+            {(meta?.categories ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </div>
       </section>
 
       <section className="panel" aria-labelledby="f-item">
         <h2 id="f-item">買うもの</h2>
         {f.kind === "purchase" && (
-          <div className="field">
+          <div className={`field ${chg("url") ?? ""}`}>
             <label htmlFor="f-url">商品のURL（あれば）</label>
             <div className="input-row">
               <input id="f-url" className="input" type="url" inputMode="url" maxLength={2000} placeholder="https://" value={f.url} onChange={(e) => set("url", e.target.value)} />
@@ -198,21 +222,21 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
             )}
           </div>
         )}
-        <div className="field"><TextField id="f-title" label="件名（必須）" maxLength={200} value={f.title} onChange={(v: string) => set("title", v)} /></div>
-        {f.kind === "purchase" && <div className="field"><TextField id="f-vendor" label="購入先" maxLength={200} value={f.vendor} onChange={(v: string) => set("vendor", v)} /></div>}
+        <div className={`field ${chg("title") ?? ""}`}><TextField id="f-title" label="件名（必須）" maxLength={200} value={f.title} onChange={(v: string) => set("title", v)} /></div>
+        {f.kind === "purchase" && <div className={`field ${chg("vendor") ?? ""}`}><TextField id="f-vendor" label="購入先" maxLength={200} value={f.vendor} onChange={(v: string) => set("vendor", v)} /></div>}
         <div className="expense-amounts">
-          <NumField id="f-qty" label="数量" value={f.quantity} min={1} max={10000} onChange={(v) => set("quantity", v)} />
-          <NumField id="f-unit" label="単価（円）" value={f.unit} min={0} onChange={(v) => set("unit", v)} />
-          <NumField id="f-ship" label="送料（円）" value={f.shipping} min={0} onChange={(v) => set("shipping", v)} />
-          <NumField id="f-disc" label="割引（円）" value={f.discount} min={0} onChange={(v) => set("discount", v)} />
+          <NumField changed={changed.includes("quantity")} id="f-qty" label="数量" value={f.quantity} min={1} max={10000} onChange={(v) => set("quantity", v)} />
+          <NumField changed={changed.includes("unitPriceYen")} id="f-unit" label="単価（円）" value={f.unit} min={0} onChange={(v) => set("unit", v)} />
+          <NumField changed={changed.includes("shippingYen")} id="f-ship" label="送料（円）" value={f.shipping} min={0} onChange={(v) => set("shipping", v)} />
+          <NumField changed={changed.includes("discountYen")} id="f-disc" label="割引（円）" value={f.discount} min={0} onChange={(v) => set("discount", v)} />
         </div>
         <p className="expense-total" data-testid="total-preview">合計の目安 <strong>{yen(total)}</strong> <span className="hint">数量×単価＋送料−割引。申請すると、金額はサーバーが計算し直します。</span></p>
       </section>
 
       <section className="panel" aria-labelledby="f-reason">
         <h2 id="f-reason">購入の理由</h2>
-        <Textarea id="f-reason-t" label="購入理由（必須）" rows={5} maxLength={2000} value={f.reason} onChange={(v) => set("reason", v)}
-          hint="次の4つを書くと、承認する人に伝わります。①何を実現したいか ②そのために何が必要か ③なぜこの商品か ④具体的な使い方" />
+        <div className={chg("reason")}><Textarea id="f-reason-t" label="購入理由（必須）" rows={5} maxLength={2000} value={f.reason} onChange={(v) => set("reason", v)}
+          hint="次の4つを書くと、承認する人に伝わります。①何を実現したいか ②そのために何が必要か ③なぜこの商品か ④具体的な使い方" /></div>
         {matched.length > 0 && (
           <ul className="expense-hints" aria-label="規則の注意" data-testid="rule-hints">
             {matched.map((r) => <li key={r.id}><strong>確認してください</strong> 「{r.name}」: {r.description}（申請はできます。承認する人が内容を見て判断します）</li>)}
@@ -250,12 +274,14 @@ export default function RequestForm({ existing }: { existing?: ExpenseRequest })
         )}
       </Dialog>
     </form>
+    <aside className="assist-side" aria-label="ぬるに相談"><AssistPanel ensureSaved={ensureSaved} product={product} onDraft={onAssistDraft} /></aside>
+    </div>
   );
 }
 
-function NumField({ id, label, value, min, max, onChange }: { id: string; label: string; value: string; min: number; max?: number; onChange: (v: string) => void }) {
+function NumField({ id, label, value, min, max, onChange, changed }: { changed?: boolean; id: string; label: string; value: string; min: number; max?: number; onChange: (v: string) => void }) {
   return (
-    <div className="field">
+    <div className={`field ${changed ? "chg" : ""}`}>
       <label htmlFor={id}>{label}</label>
       <input id={id} className="input" type="number" inputMode="numeric" min={min} max={max} step={1} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>

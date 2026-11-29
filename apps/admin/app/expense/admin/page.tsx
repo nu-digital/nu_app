@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import { AdminOnly, ExpenseNav, PaperBadge, StatusBadge, isAdminRole } from "@/components/expense/Common";
+import ClassifyPanel from "@/components/expense/ClassifyPanel";
 import { ReceiptList } from "@/components/expense/Receipts";
 import Notice from "@/components/Notice";
 import Badge from "@/components/ui/Badge";
@@ -103,6 +104,7 @@ function Queue({ me }: { me: Me }) {
               <ul className="items">{g.submitted.map((r) => (
                 <li key={r.id} className="item expense-card" data-request={r.number}>
                   <ApprovalCard r={r} meta={meta} sum={sum} />
+                  {r.kind === "purchase" && <ClassifyPanel request={r} />}
                   {own(r) ? <p className="hint" data-testid="own-blocked">自分の申請は、自分では承認できません。ほかの管理者に依頼してください。</p> : (
                     <div className="expense-actions">
                       <Button fullWidth={false} disabled={busy} onClick={() => void act(async () => { await transition(r.id, { to: "approved" }); return `${r.number} を承認しました。`; })}>承認する</Button>

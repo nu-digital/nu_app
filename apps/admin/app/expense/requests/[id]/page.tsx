@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import { ExpenseNav, Money, PaperBadge, StatusBadge, isAdminRole } from "@/components/expense/Common";
+import ClassifyPanel from "@/components/expense/ClassifyPanel";
 import { ReceiptList, ReceiptUploader } from "@/components/expense/Receipts";
 import Notice from "@/components/Notice";
 import Button from "@/components/ui/Button";
@@ -121,6 +122,8 @@ function Detail({ me }: { me: Me }) {
         )}
         {!mine && <p className="hint">{admin ? "この申請の承認・確認は「承認・確認」の画面で行います。" : "申請者本人と管理者だけが操作できます。"}</p>}
       </section>
+
+      {admin && !["draft", "cancelled", "rejected"].includes(r.status) && <section className="panel"><ClassifyPanel request={r} onChanged={() => { void reload().catch(() => undefined); }} /></section>}
 
       {showReceipts && (
         <section className="panel" aria-labelledby="rc-title">
