@@ -265,6 +265,39 @@ func (q *Queries) CreateFiscalYear(ctx context.Context, arg CreateFiscalYearPara
 	return i, err
 }
 
+const createImportJob = `-- name: CreateImportJob :one
+INSERT INTO import_jobs (kind, mode, input_hash, started_by) VALUES ($1, $2, $3, $4) RETURNING id, kind, mode, status, input_hash, report, started_by, started_at, finished_at
+`
+
+type CreateImportJobParams struct {
+	Kind      string
+	Mode      string
+	InputHash string
+	StartedBy pgtype.UUID
+}
+
+func (q *Queries) CreateImportJob(ctx context.Context, arg CreateImportJobParams) (ImportJob, error) {
+	row := q.db.QueryRow(ctx, createImportJob,
+		arg.Kind,
+		arg.Mode,
+		arg.InputHash,
+		arg.StartedBy,
+	)
+	var i ImportJob
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Mode,
+		&i.Status,
+		&i.InputHash,
+		&i.Report,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (name, kind, status, content_id, starts_on, ends_on, note, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, name, kind, status, content_id, starts_on, ends_on, note, created_by, created_at
@@ -388,6 +421,15 @@ func (q *Queries) DeleteAssetUsers(ctx context.Context, assetID pgtype.UUID) err
 	return err
 }
 
+const deleteBuyerAlias = `-- name: DeleteBuyerAlias :exec
+DELETE FROM buyer_aliases WHERE name = $1
+`
+
+func (q *Queries) DeleteBuyerAlias(ctx context.Context, name string) error {
+	_, err := q.db.Exec(ctx, deleteBuyerAlias, name)
+	return err
+}
+
 const expenseSummaryItems = `-- name: ExpenseSummaryItems :many
 SELECT status, planned_total_yen, actual_total_yen, COALESCE(category_id::text, '')::text AS category, COALESCE(project_id::text, '')::text AS project
 FROM expense_requests WHERE fiscal_year_id = $1
@@ -425,6 +467,21 @@ func (q *Queries) ExpenseSummaryItems(ctx context.Context, fiscalYearID pgtype.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const finishImportJob = `-- name: FinishImportJob :exec
+UPDATE import_jobs SET status = $2, report = $3, finished_at = now() WHERE id = $1
+`
+
+type FinishImportJobParams struct {
+	ID     pgtype.UUID
+	Status string
+	Report []byte
+}
+
+func (q *Queries) FinishImportJob(ctx context.Context, arg FinishImportJobParams) error {
+	_, err := q.db.Exec(ctx, finishImportJob, arg.ID, arg.Status, arg.Report)
+	return err
 }
 
 const fiscalYearForDate = `-- name: FiscalYearForDate :one
@@ -645,6 +702,27 @@ func (q *Queries) GetFiscalYear(ctx context.Context, id pgtype.UUID) (FiscalYear
 	return i, err
 }
 
+const getImportJob = `-- name: GetImportJob :one
+SELECT id, kind, mode, status, input_hash, report, started_by, started_at, finished_at FROM import_jobs WHERE id = $1
+`
+
+func (q *Queries) GetImportJob(ctx context.Context, id pgtype.UUID) (ImportJob, error) {
+	row := q.db.QueryRow(ctx, getImportJob, id)
+	var i ImportJob
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Mode,
+		&i.Status,
+		&i.InputHash,
+		&i.Report,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const getInventoryLink = `-- name: GetInventoryLink :one
 SELECT request_id, item_id, kind, quantity, registered_by, registered_at FROM expense_inventory_links WHERE request_id = $1
 `
@@ -710,6 +788,22 @@ func (q *Queries) GetReceipt(ctx context.Context, id pgtype.UUID) (ExpenseReceip
 		&i.Note,
 	)
 	return i, err
+}
+
+const hasCleanDryRun = `-- name: HasCleanDryRun :one
+SELECT EXISTS (SELECT 1 FROM import_jobs WHERE kind = $1 AND input_hash = $2 AND mode = 'dry_run' AND status = 'done' AND started_at > now() - interval '24 hours' AND COALESCE((report->>'problems')::int, 0) = 0)
+`
+
+type HasCleanDryRunParams struct {
+	Kind      string
+	InputHash string
+}
+
+func (q *Queries) HasCleanDryRun(ctx context.Context, arg HasCleanDryRunParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasCleanDryRun, arg.Kind, arg.InputHash)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertAssetUser = `-- name: InsertAssetUser :exec
@@ -873,6 +967,66 @@ func (q *Queries) InsertReceipt(ctx context.Context, arg InsertReceiptParams) (E
 	return i, err
 }
 
+const legacyBuyerSummary = `-- name: LegacyBuyerSummary :many
+SELECT legacy_buyer_name AS name, (requester_id IS NULL)::boolean AS unlinked, count(*)::bigint AS n,
+       COALESCE(sum(COALESCE(actual_total_yen, planned_total_yen)) FILTER (WHERE status IN ('purchased','receipt_submitted','receipt_verified','settled')), 0)::bigint AS purchased_yen,
+       COALESCE(sum(COALESCE(actual_total_yen, planned_total_yen)) FILTER (WHERE status IN ('purchased','receipt_submitted','receipt_verified')), 0)::bigint AS unsettled_yen
+FROM expense_requests WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name IS NOT NULL AND legacy_buyer_name <> ''
+GROUP BY legacy_buyer_name, (requester_id IS NULL) ORDER BY unsettled_yen DESC, legacy_buyer_name
+`
+
+type LegacyBuyerSummaryRow struct {
+	Name         pgtype.Text
+	Unlinked     bool
+	N            int64
+	PurchasedYen int64
+	UnsettledYen int64
+}
+
+// 台帳から取り込んだ購入履歴を、購入者名ごとにまとめる（未紐付け＝requester_idがNULL）。未精算の金額も含める
+func (q *Queries) LegacyBuyerSummary(ctx context.Context) ([]LegacyBuyerSummaryRow, error) {
+	rows, err := q.db.Query(ctx, legacyBuyerSummary)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LegacyBuyerSummaryRow{}
+	for rows.Next() {
+		var i LegacyBuyerSummaryRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Unlinked,
+			&i.N,
+			&i.PurchasedYen,
+			&i.UnsettledYen,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linkLegacyBuyer = `-- name: LinkLegacyBuyer :execrows
+UPDATE expense_requests SET requester_id = $2, version = version + 1, updated_at = now() WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1 AND requester_id IS NULL
+`
+
+type LinkLegacyBuyerParams struct {
+	LegacyBuyerName pgtype.Text
+	RequesterID     pgtype.UUID
+}
+
+func (q *Queries) LinkLegacyBuyer(ctx context.Context, arg LinkLegacyBuyerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkLegacyBuyer, arg.LegacyBuyerName, arg.RequesterID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listActiveInventoryNames = `-- name: ListActiveInventoryNames :many
 SELECT id, name, category FROM inventory_items WHERE archived_at IS NULL
 `
@@ -1024,6 +1178,35 @@ func (q *Queries) ListBudgetTransfers(ctx context.Context, fiscalYearID pgtype.U
 			&i.ToName,
 			&i.ActorName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBuyerAliases = `-- name: ListBuyerAliases :many
+SELECT name, user_id FROM buyer_aliases
+`
+
+type ListBuyerAliasesRow struct {
+	Name   string
+	UserID pgtype.UUID
+}
+
+func (q *Queries) ListBuyerAliases(ctx context.Context) ([]ListBuyerAliasesRow, error) {
+	rows, err := q.db.Query(ctx, listBuyerAliases)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBuyerAliasesRow{}
+	for rows.Next() {
+		var i ListBuyerAliasesRow
+		if err := rows.Scan(&i.Name, &i.UserID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1381,6 +1564,40 @@ func (q *Queries) ListFiscalYears(ctx context.Context) ([]FiscalYear, error) {
 	return items, nil
 }
 
+const listImportJobs = `-- name: ListImportJobs :many
+SELECT id, kind, mode, status, input_hash, report, started_by, started_at, finished_at FROM import_jobs ORDER BY started_at DESC LIMIT 20
+`
+
+func (q *Queries) ListImportJobs(ctx context.Context) ([]ImportJob, error) {
+	rows, err := q.db.Query(ctx, listImportJobs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportJob{}
+	for rows.Next() {
+		var i ImportJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Mode,
+			&i.Status,
+			&i.InputHash,
+			&i.Report,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInventoryCategoriesByName = `-- name: ListInventoryCategoriesByName :one
 SELECT id, name, sort_order, created_at, is_system FROM inventory_categories WHERE name = $1
 `
@@ -1396,6 +1613,30 @@ func (q *Queries) ListInventoryCategoriesByName(ctx context.Context, name string
 		&i.IsSystem,
 	)
 	return i, err
+}
+
+const listLegacyRequestIDsByBuyer = `-- name: ListLegacyRequestIDsByBuyer :many
+SELECT id FROM expense_requests WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1
+`
+
+func (q *Queries) ListLegacyRequestIDsByBuyer(ctx context.Context, legacyBuyerName pgtype.Text) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listLegacyRequestIDsByBuyer, legacyBuyerName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLegacyRequestsByTitle = `-- name: ListLegacyRequestsByTitle :many
@@ -2162,6 +2403,64 @@ func (q *Queries) TransferredOutOf(ctx context.Context, arg TransferredOutOfPara
 	return column_1, err
 }
 
+const unlinkLegacyBuyer = `-- name: UnlinkLegacyBuyer :execrows
+UPDATE expense_requests SET requester_id = NULL, version = version + 1, updated_at = now() WHERE legacy_row_key IS NOT NULL AND legacy_buyer_name = $1 AND requester_id IS NOT NULL
+`
+
+func (q *Queries) UnlinkLegacyBuyer(ctx context.Context, legacyBuyerName pgtype.Text) (int64, error) {
+	result, err := q.db.Exec(ctx, unlinkLegacyBuyer, legacyBuyerName)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const unsettledByBuyer = `-- name: UnsettledByBuyer :many
+SELECT COALESCE(r.requester_id::text, '')::text AS user_id, COALESCE(p.display_name, '')::text AS display_name, COALESCE(u.status, '')::text AS user_status,
+       COALESCE(NULLIF(r.legacy_buyer_name, ''), '')::text AS legacy_name, count(*)::bigint AS n,
+       COALESCE(sum(COALESCE(r.actual_total_yen, r.planned_total_yen)), 0)::bigint AS unsettled_yen
+FROM expense_requests r LEFT JOIN users u ON u.id = r.requester_id LEFT JOIN profiles p ON p.user_id = r.requester_id
+WHERE r.fiscal_year_id = $1 AND r.status IN ('purchased','receipt_submitted','receipt_verified')
+GROUP BY r.requester_id, p.display_name, u.status, r.legacy_buyer_name ORDER BY unsettled_yen DESC
+`
+
+type UnsettledByBuyerRow struct {
+	UserID       string
+	DisplayName  string
+	UserStatus   string
+	LegacyName   string
+	N            int64
+	UnsettledYen int64
+}
+
+// 購入者別の未精算（購入済み・領収書未確認・未精算）。紐付け済み・未紐付けの両方。購入者のアカウントが停止していても失われない
+func (q *Queries) UnsettledByBuyer(ctx context.Context, fiscalYearID pgtype.UUID) ([]UnsettledByBuyerRow, error) {
+	rows, err := q.db.Query(ctx, unsettledByBuyer, fiscalYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UnsettledByBuyerRow{}
+	for rows.Next() {
+		var i UnsettledByBuyerRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.UserStatus,
+			&i.LegacyName,
+			&i.N,
+			&i.UnsettledYen,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateDigitalAsset = `-- name: UpdateDigitalAsset :one
 UPDATE digital_assets SET name = $2, kind = $3, vendor = $4, url = $5, license_type = $6, seats = $7, purchased_on = $8, price_yen = $9, expires_on = $10, auto_renew = $11, note = $12, updated_at = now()
 WHERE id = $1 RETURNING id, name, kind, vendor, url, license_type, seats, purchased_on, price_yen, expires_on, auto_renew, purchased_by, request_id, note, created_by, created_at, updated_at, image_media_id, image_source_url, image_note, enrichment_status
@@ -2459,5 +2758,21 @@ type UpsertAllocationParams struct {
 // 当初予算（initial_yen）を設定する。現在の予算枠（amount_yen）は、当初予算＋この年度のこのカテゴリの振替（受け取り−渡し）で再計算する。
 func (q *Queries) UpsertAllocation(ctx context.Context, arg UpsertAllocationParams) error {
 	_, err := q.db.Exec(ctx, upsertAllocation, arg.FiscalYearID, arg.CategoryID, arg.AmountYen)
+	return err
+}
+
+const upsertBuyerAlias = `-- name: UpsertBuyerAlias :exec
+INSERT INTO buyer_aliases (name, user_id, linked_by) VALUES ($1, $2, $3)
+ON CONFLICT (name) DO UPDATE SET user_id = EXCLUDED.user_id, linked_by = EXCLUDED.linked_by, linked_at = now()
+`
+
+type UpsertBuyerAliasParams struct {
+	Name     string
+	UserID   pgtype.UUID
+	LinkedBy pgtype.UUID
+}
+
+func (q *Queries) UpsertBuyerAlias(ctx context.Context, arg UpsertBuyerAliasParams) error {
+	_, err := q.db.Exec(ctx, upsertBuyerAlias, arg.Name, arg.UserID, arg.LinkedBy)
 	return err
 }

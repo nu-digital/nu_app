@@ -39,7 +39,7 @@
 
 **マージ済み（追加）**: #221（物品追加の写真フォーム・`ImageDropzone`）・#222（予算振替・ダッシュボード拡張・紙の領収書・費目を大学の区分に統一）・#224（分類の提案・物品登録・デジタルアセット）・#229・#230（画面）・#232（商品情報・画像の補完と反映・購入者の候補・購入申請の商品画像・振替基準の設定）・#234（契約期限の通知・整合性の定期チェック・`nuctl google-check`）。migration は 00030〜00034。
 
-**既存台帳の取り込みの手順（承認後に実行）**: [227-import-dryrun.md](227-import-dryrun.md)。順序: ①2026年度の作成（`nuctl init-fiscal-year`）→ ②購入者の対応表（`nuctl suggest-buyer-map`で候補→確認）→ ③`nuctl import-expense-sheet`（dry-run→`--apply`）→ ④`nuctl apply-enrichment --file docs/import/2026-ledger-enrichment.json`（dry-run→`--apply`。画像の取得にVPSの外向き通信と`MEDIA_DIR`が必要）→ ⑤管理画面で暫定・未設定・未確認を確認。**実データでのdry-run**: 取り込み110件（購入済額436,516円）→ 補完63品目・購入申請70件・物品 新規28/既存へ追加1・デジタルアセット41・画像43。
+**既存台帳の取り込みの手順（承認後に実行）**: [227-import-dryrun.md](227-import-dryrun.md)。順序: ①2026年度の作成（`nuctl init-fiscal-year`）→ ②購入者の対応表（`nuctl suggest-buyer-map`で候補→確認）→ ③`nuctl import-expense-sheet`（dry-run→`--apply`）→ ④`nuctl apply-enrichment --file services/api/internal/enrichdata/ledger-2026.json`（dry-run→`--apply`。画像の取得にVPSの外向き通信と`MEDIA_DIR`が必要）→ ⑤管理画面で暫定・未設定・未確認を確認。**実データでのdry-run**: 取り込み110件（購入済額436,516円）→ 補完63品目・購入申請70件・物品 新規28/既存へ追加1・デジタルアセット41・画像43。
 
 **確認が必要な事項（運用責任者）**: 予算振替の30%の解釈（暫定。年度の設定で変更可。design §21）／大学の規則（保存期間・30万円超の見積書・領収書の提出期限。提出期限が分かったら`EXPENSE_RECEIPT_PENDING_DAYS`を設定）／デジタルアセットは物品費として扱う（確定）。
 

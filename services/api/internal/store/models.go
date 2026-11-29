@@ -162,6 +162,13 @@ type BudgetTransfer struct {
 	CreatedAt          pgtype.Timestamptz
 }
 
+type BuyerAlias struct {
+	Name     string
+	UserID   pgtype.UUID
+	LinkedBy pgtype.UUID
+	LinkedAt pgtype.Timestamptz
+}
+
 type Content struct {
 	ID                  pgtype.UUID
 	Type                string
@@ -373,6 +380,18 @@ type FiscalYear struct {
 	CreatedAt          pgtype.Timestamptz
 	TransferLimitPct   int32
 	TransferLimitBasis string
+}
+
+type ImportJob struct {
+	ID         pgtype.UUID
+	Kind       string
+	Mode       string
+	Status     string
+	InputHash  string
+	Report     []byte
+	StartedBy  pgtype.UUID
+	StartedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
 }
 
 type IntegrityIssue struct {

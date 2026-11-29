@@ -272,6 +272,13 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| GET | `/expense/legacy-buyers` | Admin | 台帳の購入者名ごとの件数・金額・未精算・紐付けの状態と、メンバーの候補 |
+| POST | `/expense/legacy-buyers/link` | Admin | 購入者名のすべての購入履歴を、メンバーに一括で紐付ける（別名を記録） |
+| POST | `/expense/legacy-buyers/unlink` | Admin | 購入者名の紐付けを解除する（取り違えの訂正） |
+| GET | `/expense/unsettled` | Admin | 購入者別の未精算（紐付け済み・未紐付け・停止中のアカウントを含む） |
+| POST | `/expense/imports` | Admin | 取り込みジョブの開始（台帳のCSV・商品情報。dry_run／apply／auto） |
+| GET | `/expense/imports` | Admin | 取り込みジョブの一覧 |
+| GET | `/expense/imports/{id}` | Admin | 取り込みジョブの状態と結果 |
 | GET | `/expense/integrity` | Admin | 整合性のチェックの結果（開いている問題・最後の実行） |
 | POST | `/expense/integrity/run` | Admin | 整合性のチェックを今すぐ実行（読み取りだけ） |
 | PATCH | `/expense/years/{id}/transfer-policy` | Admin | 予算振替の上限（％）と基準の変更（大学の解釈が確定したときに変える。監査ログに残る） |
@@ -316,3 +323,5 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - 整合性のチェック: `GET /expense/integrity` → `{issues:[{id,kind,refId,detail,firstSeen}],lastRunAt,receiptsChecked,driveChecked,driveConfigured}`。種類: `receipt_missing_in_drive`（提出済み・確認済みの領収書のファイルがDriveに無い・ゴミ箱）／`verified_without_receipt`（確認済み・精算済みなのに有効な領収書も紙の受領も無い）／`sync_stuck`（台帳の同期が止まっている）／`receipt_pending_long`（購入報告から領収書が未提出のまま長い。`EXPENSE_RECEIPT_PENDING_DAYS`が1以上のときだけ）。`POST /expense/integrity/run`で今すぐ実行。定期（6時間ごと）にも実行し、**新しい問題は管理者へ通知**（`expense.integrity`）、解消した問題は自動で閉じる。**読み取りだけで、勝手に直さない**。Driveへの問い合わせが失敗した回は「存在しない」と判断しない（誤検知しない）。デジタルアセットの契約期限は、30日・14日・7日以内になったときと期限を過ぎたときに、管理者へ通知（`asset.expiring`。段階ごとに1回）。
 - 商品画像: 申請の`imageMediaId`（保存したコピー。`/media/{id}`で表示）・`imageSourceUrl`（出典のページ）・`imageNote`（利用条件の扱い）。**元のサイトに直接つながず、サーバーが取得して保存する**（画像のURLが内部アドレスなら422）。申請者・管理者が後から差し替え・削除できる。画像の保存先（`MEDIA_DIR`）が未設定なら503。デジタルアセットにも`image*`・`enrichment_status`（identified=確認済み／provisional=暫定）がある。
 - 予算振替の上限の設定: `PATCH /expense/years/{id}/transfer-policy` `{pct, basis}`。`basis`は`initial_outflow`（既定。渡した合計 ≤ 当初予算の○％）・`current_outflow`（渡した合計 ≤ 現在の予算枠の○％）・`per_transfer`（1回 ≤ 当初予算の○％）。`GET /expense/summary`の`transferLimitPct`・`transferLimitBasis`で確認。
+- 購入者の紐付け: `GET /expense/legacy-buyers` → `{buyers:[{name,linked,linkedUserId,count,purchasedYen,unsettledYen,candidates:[メンバー]}],members:[{id,loginId,displayName,status}]}`。`POST /expense/legacy-buyers/link {name,userId}`は、その購入者名の**未紐付けの購入履歴をすべて一括で**メンバーに紐付け、別名（`buyer_aliases`）を記録する（次の取り込みでも自動で使う）。`.../unlink {name}`で解除（購入履歴は購入者名のまま残る）。**未紐付けの購入履歴も、予算・支出・未精算の集計に含まれる**。履歴（`link_buyer`・`unlink_buyer`）と監査ログに残る。`GET /expense/unsettled`は購入者別の未精算（未紐付け・停止中のアカウント（卒業・退団）を含む）。
+- 取り込みジョブ: `POST /expense/imports {kind:"ledger"|"enrichment", mode:"dry_run"|"apply"|"auto", csv?, year?, skipBlankStatus?, expectPurchasedYen?}` → 202 `{id}`（バックグラウンドで実行。同時に1つ。409 `BUSY`）。`ledger`は支出管理シートのCSV（**元のシートには書き込まない**）、`enrichment`は同梱の商品情報の調査結果（画像の取得に外向き通信と`MEDIA_DIR`が必要）。`apply`は**同じ入力のdry-runが24時間以内に問題なく完了**しているときだけ（409 `DRY_RUN_REQUIRED`）。`auto`はdry-runして、**重大な問題（金額の不整合・年度/カテゴリが無い・期待する購入済額と違う等）が無ければそのまま反映**し、あれば反映せず`held`（保留）にする。`GET /expense/imports/{id}`で`status`（running・done・held・failed）と`report`（件数・金額・問題・未確認フラグ別の件数）を確認する。再実行しても重複しない。
