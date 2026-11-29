@@ -23,6 +23,7 @@ import (
 	"github.com/nu-digital/nu_app/services/api/internal/auth/session"
 	"github.com/nu-digital/nu_app/services/api/internal/gdrive"
 	"github.com/nu-digital/nu_app/services/api/internal/gsheets"
+	"github.com/nu-digital/nu_app/services/api/internal/jobs"
 	"github.com/nu-digital/nu_app/services/api/internal/media"
 	"github.com/nu-digital/nu_app/services/api/internal/notify"
 	"github.com/nu-digital/nu_app/services/api/internal/platform/config"
@@ -123,6 +124,9 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Warn("EXPENSE_AI_API_KEYが未設定のため、申請のAI補助は無効です")
 	}
+
+	// 定期の確認（アセットの契約期限の通知・整合性のチェック。6時間ごと。冪等）
+	go (&jobs.Runner{Pool: pool, Drive: drive, AppBaseURL: cfg.AppBaseURL, Log: log, ReceiptPendingDays: cfg.ReceiptPendingDays}).Run(ctx)
 
 	// /healthz・/readyz（インフラ用）と /api/v1（認証付きAPI）を1つのサーバーで提供する。
 	root := http.NewServeMux()

@@ -311,6 +311,8 @@ var table = []Action{
 	{"expense.paper.declare", "POST", "/expense/requests/{id}/paper-receipt", rule{relations: []relation{requester}}},
 	{"expense.paper.received", "POST", "/expense/requests/{id}/paper-receipt/received", adminOnly},
 	{"expense.sync.status", "GET", "/expense/sync", adminOnly},
+	{"expense.integrity.status", "GET", "/expense/integrity", adminOnly},
+	{"expense.integrity.run", "POST", "/expense/integrity/run", adminOnly},
 	{"expense.sync.retry", "POST", "/expense/sync/{id}/retry", adminOnly},
 	{"expense.product.info", "POST", "/expense/product-info", anyMember},
 	{"expense.product.image", "GET", "/expense/product-image", anyMember},

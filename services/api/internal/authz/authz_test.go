@@ -135,8 +135,6 @@ var wantNoRelation = map[string][]string{
 	"expense.summary":               adminUp,
 	"expense.assist":                nil,
 	"expense.classify":              adminUp,
-	"expense.image.set":             adminUp,
-	"expense.image.clear":           adminUp,
 	"expense.register_inventory":    adminUp,
 	"expense.register_asset":        adminUp,
 	"assets.list":                   memberUp,
@@ -146,10 +144,11 @@ var wantNoRelation = map[string][]string{
 	"assets.users":                  adminUp,
 	"expense.transfers.create":      adminUp,
 	"expense.transfers.list":        adminUp,
-	"expense.years.transfer_policy": adminUp,
 	"expense.paper.declare":         nil,
 	"expense.paper.received":        adminUp,
 	"expense.sync.status":           adminUp,
+	"expense.integrity.status":      adminUp,
+	"expense.integrity.run":         adminUp,
 	"expense.sync.retry":            adminUp,
 	"expense.product.info":          memberUp,
 	"expense.product.image":         memberUp,
@@ -157,6 +156,9 @@ var wantNoRelation = map[string][]string{
 	"expense.receipts.list":         adminUp,
 	"expense.receipts.decision":     adminUp,
 	"expense.receipts.file":         adminUp,
+	"expense.image.set":             adminUp,
+	"expense.image.clear":           adminUp,
+	"expense.years.transfer_policy": adminUp,
 }
 
 var (

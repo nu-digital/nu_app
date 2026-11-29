@@ -61,6 +61,9 @@
 ### 4.6 バックアップ・復旧
 会計のテーブルは既存のDBバックアップ（毎日03:00・7世代・[RUNBOOK §9](RUNBOOK.md)）に含まれる。**領収書の原本はGoogle Drive**（DBのバックアップには含まれない。Driveのファイルを削除しない。DBの`expense_receipts`に`drive_file_id`がある）。復元後は、領収書の`drive_file_id`がDriveに存在するかを確認する（整合性チェックの自動化は未実装。`gdrive.Exists`は実装済み）。VPS外バックアップは当面なし（既知の制約）。
 
+### 4.6b 整合性のチェックと契約期限の通知
+6時間ごとに自動で実行され、新しい問題は管理者へ通知される（通知先は管理画面「通知」）。管理画面（またはAPI `GET /expense/integrity`）で開いている問題を確認し、原因を直す（読み取りだけで、自動では直さない）。アセットの契約期限は、30・14・7日前と期限切れに通知される。詳細は [design §25](design/phase3-accounting.md)。実環境の接続テストは `nuctl google-check`（[design §26](design/phase3-accounting.md)）。
+
 ### 4.7 障害対応
 | 症状 | 原因の候補 | 対応 |
 |---|---|---|

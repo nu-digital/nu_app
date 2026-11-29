@@ -135,6 +135,16 @@ func Format(eventType, id string, payloadJSON []byte) (string, error) {
 		if p.Link != "" {
 			msg += "\n" + clean(p.Link, 300)
 		}
+	case "asset.expiring":
+		msg = fmt.Sprintf("【アセット】「%s」: %s。更新するか、使わなくなるか、確認してください。", clean(p.ItemName, 100), clean(p.Kind, 60))
+		if p.Link != "" {
+			msg += "\n" + clean(p.Link, 300)
+		}
+	case "expense.integrity":
+		msg = fmt.Sprintf("【会計の確認】%s", clean(p.ItemName, 200))
+		if p.Link != "" {
+			msg += "\n" + clean(p.Link, 300)
+		}
 	case "expense.budget_warning":
 		msg = fmt.Sprintf("【予算】購入済みと購入予定の合計が使用可能額を超えています（超過 %s円）。申請 %s の承認がきっかけです。", yen(p.AmountYen), clean(p.Number, 20))
 		if p.Link != "" {
