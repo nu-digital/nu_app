@@ -244,3 +244,71 @@ func TestRequestProductImage(t *testing.T) {
 		t.Errorf("紐付けが残っている: %v", *mid)
 	}
 }
+
+// 申請に保存した商品画像は、新しい物品の写真に引き継がれる。デジタルアセットの画像・補完状態がAPIで返る。
+func TestRegisterCarriesImageAndAssetViewShowsImage(t *testing.T) {
+	e, alice, bob, root, _, cat, proj := exSetup(t)
+	st, err := media.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e.media = st
+	im := image.NewRGBA(image.Rect(0, 0, 24, 24))
+	for x := 0; x < 24; x++ {
+		for y := 0; y < 24; y++ {
+			im.Set(x, y, color.RGBA{uint8(x * 10), uint8(y * 10), 60, 255})
+		}
+	}
+	var pngb bytes.Buffer
+	_ = png.Encode(&pngb, im)
+	e.fetcher = &fakeFetcher{res: safefetch.Result{FinalURL: "https://maker.example/a.png", ContentType: "image/png", Body: pngb.Bytes()}}
+	e.h = e.build()
+	var invCat string
+	_ = e.pool.QueryRow(context.Background(), `SELECT id::text FROM inventory_categories WHERE name='機材'`).Scan(&invCat)
+	_, r := e.exCreate(alice, fmt.Sprintf(`{"kind":"purchase","purposeKind":"event","categoryId":"%s","projectId":"%s","title":"モニター","quantity":1,"unitPriceYen":9000,"reason":"展示","receiptConfirmed":true}`, cat, proj))
+	rec := e.as(alice, "PUT", "/expense/requests/"+r.ID+"/image", `{"sourceUrl":"https://maker.example/a.png","pageUrl":"https://maker.example/p","note":"公式画像"}`)
+	if rec.Code != 200 {
+		t.Fatalf("画像の保存: %d %s", rec.Code, rec.Body)
+	}
+	e.exTransition(alice, r.ID, `{"to":"submitted"}`)
+	e.exTransition(root, r.ID, `{"to":"approved"}`)
+	e.exTransition(alice, r.ID, `{"to":"purchased","actualYen":9000,"purchasedOn":"2026-11-05"}`)
+	e.post(root, "/expense/requests/"+r.ID+"/classify", `{"kind":"inventory","plan":{"name":"モニター","categoryId":"`+invCat+`","quantity":1}}`)
+	code, out := e.post(root, "/expense/requests/"+r.ID+"/register-inventory", `{"received":true}`)
+	if code != 201 {
+		t.Fatalf("登録: %d %v", code, out)
+	}
+	var n int
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM inventory_items i JOIN inventory_item_images x ON x.item_id=i.id WHERE i.id=$1 AND i.cover_media_id = x.media_id`, out["itemId"]).Scan(&n)
+	if n != 1 {
+		t.Errorf("申請の画像が物品の写真に引き継がれていない: %d", n)
+	}
+	// 物品の写真は、メンバーも表示できる（既存の仕組み: 物品のメイン画像）
+	var mid string
+	_ = e.pool.QueryRow(context.Background(), `SELECT cover_media_id::text FROM inventory_items WHERE id=$1`, out["itemId"]).Scan(&mid)
+	if rec := e.as(bob, "GET", "/media/"+mid, ""); rec.Code != 200 {
+		t.Errorf("メンバーが物品の写真を表示できない: %d", rec.Code)
+	}
+	// デジタルアセット: 画像・補完状態が返り、メンバーも画像を表示できる
+	var uid string
+	_ = e.pool.QueryRow(context.Background(), `SELECT id::text FROM users WHERE login_id='alice'`).Scan(&uid)
+	_, e2 := e.exCreate(alice, fmt.Sprintf(`{"kind":"purchase","purposeKind":"work","categoryId":"%s","projectId":"%s","title":"素材","quantity":1,"unitPriceYen":500,"reason":"制作","receiptConfirmed":true}`, cat, proj))
+	e.exTransition(alice, e2.ID, `{"to":"submitted"}`)
+	e.exTransition(root, e2.ID, `{"to":"approved"}`)
+	e.exTransition(alice, e2.ID, `{"to":"purchased","actualYen":500,"purchasedOn":"2026-11-06"}`)
+	_, a := e.post(root, "/expense/requests/"+e2.ID+"/register-asset", `{"received":true}`)
+	aid := a["id"].(string)
+	e.pool.Exec(context.Background(), `UPDATE media_assets SET purpose='inventory' WHERE id=$1`, mid)
+	e.pool.Exec(context.Background(), `UPDATE digital_assets SET image_media_id=$2::uuid, image_source_url='https://maker.example/p', image_note='公式', enrichment_status='provisional' WHERE id=$1`, aid, mid)
+	rec = e.as(bob, "GET", "/assets/"+aid, "")
+	var d struct{ ImageMediaID, ImageSourceURL, EnrichmentStatus string }
+	decode(t, rec, &d)
+	if rec.Code != 200 || d.ImageMediaID != mid || d.ImageSourceURL != "https://maker.example/p" || d.EnrichmentStatus != "provisional" {
+		t.Errorf("アセットの画像・補完状態: %d %+v", rec.Code, d)
+	}
+	if !strings.Contains(e.as(bob, "GET", "/assets", "").Body.String(), `"enrichmentStatus":"provisional"`) {
+		t.Error("一覧に補完状態が出ない")
+	}
+	_ = uid
+}

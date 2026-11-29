@@ -275,6 +275,17 @@ func (s *server) registerInventory(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			itemID = it.ID
+			if req.ImageMediaID.Valid { // 申請に保存済みの商品画像を、新しい物品の写真に引き継ぐ（同じ画像を入れ直さない）
+				if err := q.InsertOwnerMediaReference(r.Context(), store.InsertOwnerMediaReferenceParams{MediaID: req.ImageMediaID, OwnerType: "inventory_item", OwnerID: it.ID, Purpose: "photo"}); err != nil {
+					return err
+				}
+				if err := q.InsertItemImage(r.Context(), store.InsertItemImageParams{ItemID: it.ID, MediaID: req.ImageMediaID, SortOrder: 0}); err != nil {
+					return err
+				}
+				if err := q.SetItemPhoto(r.Context(), store.SetItemPhotoParams{ID: it.ID, CoverMediaID: req.ImageMediaID}); err != nil {
+					return err
+				}
+			}
 		}
 		if err := q.InsertInventoryLink(r.Context(), store.InsertInventoryLinkParams{RequestID: id, ItemID: itemID, Kind: kind, Quantity: int32(p.Quantity), RegisteredBy: a.Identity.UserID}); err != nil {
 			return err
@@ -384,22 +395,26 @@ func checkAsset(in assetInput) (c checkedAsset, err error) {
 }
 
 type assetView struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Kind        string   `json:"kind"`
-	Vendor      string   `json:"vendor"`
-	URL         string   `json:"url"`
-	LicenseType string   `json:"licenseType"`
-	Seats       *int32   `json:"seats"`
-	PurchasedOn *string  `json:"purchasedOn"`
-	PriceYen    *int64   `json:"priceYen"`
-	ExpiresOn   *string  `json:"expiresOn"`
-	AutoRenew   *bool    `json:"autoRenew"`
-	Purchaser   string   `json:"purchaser"`
-	RequestID   string   `json:"requestId"`
-	Note        string   `json:"note"`
-	UserCount   int      `json:"userCount"`
-	Users       []assetU `json:"users,omitempty"`
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Kind             string   `json:"kind"`
+	Vendor           string   `json:"vendor"`
+	URL              string   `json:"url"`
+	LicenseType      string   `json:"licenseType"`
+	Seats            *int32   `json:"seats"`
+	PurchasedOn      *string  `json:"purchasedOn"`
+	PriceYen         *int64   `json:"priceYen"`
+	ExpiresOn        *string  `json:"expiresOn"`
+	AutoRenew        *bool    `json:"autoRenew"`
+	Purchaser        string   `json:"purchaser"`
+	RequestID        string   `json:"requestId"`
+	Note             string   `json:"note"`
+	ImageMediaID     string   `json:"imageMediaId"`
+	ImageSourceURL   string   `json:"imageSourceUrl"`
+	ImageNote        string   `json:"imageNote"`
+	EnrichmentStatus string   `json:"enrichmentStatus"` // identified＝確認済み／provisional＝暫定／空＝未補完
+	UserCount        int      `json:"userCount"`
+	Users            []assetU `json:"users,omitempty"`
 }
 
 type assetU struct {
@@ -419,7 +434,8 @@ func dateStr(d pgtype.Date) *string {
 
 func assetFrom(a store.DigitalAsset, purchaser string, n int) assetView {
 	v := assetView{ID: a.ID.String(), Name: a.Name, Kind: a.Kind, Vendor: a.Vendor, URL: a.Url, LicenseType: a.LicenseType, PurchasedOn: dateStr(a.PurchasedOn), ExpiresOn: dateStr(a.ExpiresOn),
-		Purchaser: purchaser, RequestID: uuidStr(a.RequestID), Note: a.Note, UserCount: n}
+		Purchaser: purchaser, RequestID: uuidStr(a.RequestID), Note: a.Note, UserCount: n,
+		ImageMediaID: uuidStr(a.ImageMediaID), ImageSourceURL: a.ImageSourceUrl.String, ImageNote: a.ImageNote.String, EnrichmentStatus: a.EnrichmentStatus.String}
 	if a.Seats.Valid {
 		x := a.Seats.Int32
 		v.Seats = &x
@@ -448,7 +464,8 @@ func (s *server) listAssets(w http.ResponseWriter, r *http.Request) {
 	items := make([]assetView, 0, len(rows))
 	for _, x := range rows {
 		items = append(items, assetFrom(store.DigitalAsset{ID: x.ID, Name: x.Name, Kind: x.Kind, Vendor: x.Vendor, Url: x.Url, LicenseType: x.LicenseType, Seats: x.Seats, PurchasedOn: x.PurchasedOn, PriceYen: x.PriceYen,
-			ExpiresOn: x.ExpiresOn, AutoRenew: x.AutoRenew, PurchasedBy: x.PurchasedBy, RequestID: x.RequestID, Note: x.Note}, x.PurchaserName, int(x.UserCount)))
+			ExpiresOn: x.ExpiresOn, AutoRenew: x.AutoRenew, PurchasedBy: x.PurchasedBy, RequestID: x.RequestID, Note: x.Note,
+			ImageMediaID: x.ImageMediaID, ImageSourceUrl: x.ImageSourceUrl, ImageNote: x.ImageNote, EnrichmentStatus: x.EnrichmentStatus}, x.PurchaserName, int(x.UserCount)))
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
