@@ -104,17 +104,6 @@ func TestRegisterInventoryFromExpense(t *testing.T) {
 	if name != "HDMIケーブル 2m" || loc != "棚A" || qty != 4 {
 		t.Errorf("新規の物品: %q %q %d", name, loc, qty)
 	}
-	// 個体管理の物品には追加できない
-	e.as(root, "POST", "/inventory/items", `{"name":"カメラ","categoryId":"`+invCat+`","mode":"individual","totalQuantity":0}`)
-	var indiv string
-	_ = e.pool.QueryRow(context.Background(), `SELECT id::text FROM inventory_items WHERE name='カメラ'`).Scan(&indiv)
-	_, r3 := e.exCreate(alice, fmt.Sprintf(`{"kind":"purchase","purposeKind":"event","categoryId":"%s","projectId":"%s","title":"カメラ","quantity":1,"unitPriceYen":9000,"reason":"展示","receiptConfirmed":true}`, cat, proj))
-	e.exTransition(alice, r3.ID, `{"to":"submitted"}`)
-	e.exTransition(root, r3.ID, `{"to":"approved"}`)
-	e.exTransition(alice, r3.ID, `{"to":"purchased","actualYen":9000,"purchasedOn":"2026-11-04"}`)
-	if code, _ := e.post(root, "/expense/requests/"+r3.ID+"/register-inventory", `{"received":true,"existingItemId":"`+indiv+`"}`); code != 409 {
-		t.Errorf("個体管理への追加: %d", code)
-	}
 	// 登録済みの申請の分類は変えられない
 	if code, _ := e.post(root, "/expense/requests/"+r.ID+"/classify", `{"kind":"digital_asset"}`); code != 409 {
 		t.Errorf("登録済みの分類変更: %d", code)

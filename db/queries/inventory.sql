@@ -45,12 +45,12 @@ WHERE u.item_id = $1
 ORDER BY u.asset_tag, u.id;
 
 -- name: ListItemLoansOutstanding :many
--- 数量管理の物品の貸出中の一覧（貸出ごとの未返却数）。
+-- 貸出中の一覧（貸出ごとの未返却数）。個体管理から移行した物品の貸出（unit_id付き・数量1）も含む。
 SELECT l.id, l.quantity, l.borrowed_at, l.borrower_user_id, COALESCE(p.display_name, '') AS borrower_display_name,
        (l.quantity - COALESCE((SELECT SUM(r.quantity) FROM inventory_returns_eff r WHERE r.loan_id = l.id), 0))::int AS outstanding
 FROM inventory_loans_eff l
 LEFT JOIN profiles p ON p.user_id = l.borrower_user_id
-WHERE l.item_id = $1 AND l.unit_id IS NULL
+WHERE l.item_id = $1
   AND l.quantity > COALESCE((SELECT SUM(r.quantity) FROM inventory_returns_eff r WHERE r.loan_id = l.id), 0)
 ORDER BY l.borrowed_at, l.id;
 
@@ -68,7 +68,7 @@ WITH base AS (
   FROM inventory_items i
   WHERE i.archived_at IS NULL
 ), withavail AS (
-  SELECT *, (CASE WHEN mode = 'quantity' THEN total_quantity - outstanding ELSE units_available END)::bigint AS available FROM base
+  SELECT *, (total_quantity - outstanding)::bigint AS available FROM base
 )
 SELECT * FROM withavail
 WHERE (@q::text = '' OR name ILIKE '%' || @q || '%' ESCAPE '\' OR category ILIKE '%' || @q || '%' ESCAPE '\' OR location ILIKE '%' || @q || '%' ESCAPE '\' OR description ILIKE '%' || @q || '%' ESCAPE '\')

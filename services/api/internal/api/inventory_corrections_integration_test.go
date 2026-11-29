@@ -281,69 +281,6 @@ func TestConcurrentSameKeyAppliesOnce(t *testing.T) {
 	}
 }
 
-func TestIndividualUnitCorrections(t *testing.T) {
-	e, admin, m := corrSetup(t)
-	_, pico := e.newItem(admin, `{"name":"Pico","mode":"individual"}`)
-	var u struct{ ID string }
-	decode(t, e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", `{"assetTag":"PICO-01"}`), &u)
-	_, l := e.loan(m[0], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u.ID))
-	// 個体の貸出は数量を訂正できない
-	if c, _, _ := e.correct(admin, newKey(), adjustBody("loan", l.ID, 1, "x")); c != 422 {
-		t.Errorf("個体の数量訂正: %d（422のはず）", c)
-	}
-	// 貸出を取り消すと個体が空き、別の人が借りられる
-	if c, ev, _ := e.correct(admin, newKey(), voidBody("loan", l.ID, "誤登録")); c != 201 || ev.ItemAvailable != 1 {
-		t.Fatalf("個体の貸出の取消: %d %+v", c, ev)
-	}
-	_, l2 := e.loan(m[1], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u.ID))
-	if l2.ID == "" {
-		t.Fatal("取消後に個体を借りられない")
-	}
-	// 返却して、その返却を取り消すと再び貸出中に戻る
-	e.ret(m[2], l2.ID, ``)
-	var h struct{ Items []struct{ ID, Kind string } }
-	decode(t, e.as(admin, "GET", "/inventory/history?itemId="+pico.ID, ""), &h)
-	retID := ""
-	for _, ev := range h.Items {
-		if ev.Kind == "return" {
-			retID = ev.ID
-		}
-	}
-	if c, ev, _ := e.correct(admin, newKey(), voidBody("return", retID, "誤返却")); c != 201 || ev.ItemAvailable != 0 {
-		t.Fatalf("個体の返却の取消: %d %+v", c, ev)
-	}
-	if got := e.item(admin, pico.ID); got.Units[0].Loaned == nil {
-		t.Fatal("返却の取消後も個体が貸出中に戻らない")
-	}
-	// 返却を取り消したいが、その個体が別の貸出で使われている場合は拒否される（二重貸出の防止）
-	var u2 struct{ ID string }
-	decode(t, e.as(admin, "POST", "/inventory/items/"+pico.ID+"/units", `{"assetTag":"PICO-02"}`), &u2)
-	_, l4 := e.loan(m[0], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u2.ID))
-	*e.clock = e.clock.Add(time.Minute)
-	e.ret(m[1], l4.ID, ``)
-	*e.clock = e.clock.Add(time.Minute)
-	if c, l5 := e.loan(m[2], fmt.Sprintf(`{"itemId":%q,"unitId":%q}`, pico.ID, u2.ID)); c != 201 || l5.ID == "" {
-		t.Fatalf("返却後の再貸出: %d", c)
-	}
-	var h2 struct {
-		Items []struct{ ID, Kind, AssetTag string }
-	}
-	decode(t, e.as(admin, "GET", "/inventory/history?itemId="+pico.ID, ""), &h2)
-	ret2 := ""
-	for _, ev := range h2.Items {
-		if ev.Kind == "return" && ev.AssetTag == "PICO-02" {
-			ret2 = ev.ID
-		}
-	}
-	before := e.count(`SELECT count(*) FROM inventory_correction_events`)
-	if c, _, body := e.correct(admin, newKey(), voidBody("return", ret2, "誤返却")); c != 409 || !strings.Contains(body, "UNIT_UNAVAILABLE") {
-		t.Fatalf("個体が別の貸出で使われているのに返却を取り消せた: %d %s", c, body)
-	}
-	if e.count(`SELECT count(*) FROM inventory_correction_events`) != before {
-		t.Fatal("拒否した訂正がイベントを残した")
-	}
-}
-
 // 訂正と通常の貸出の同時実行でも、貸出中が総数を超えない。
 func TestCorrectionVersusLoanKeepsStockInvariant(t *testing.T) {
 	for round := 0; round < 6; round++ {
