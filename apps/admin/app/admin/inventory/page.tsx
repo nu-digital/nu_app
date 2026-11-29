@@ -88,6 +88,10 @@ function AdminInventory() {
       <section className="panel" aria-labelledby="new-title">
         <h2 id="new-title">物品を登録する</h2>
         <form onSubmit={onCreate}>
+          <div className="field photo-field">
+            <span className="label" id="n-photo-label">写真（任意）</span>
+            <ItemImagesEditor entries={images} onChange={setImages} onError={setError} busy={busy} />
+          </div>
           <div className="field"><TextField id="n-name" label="名前（必須）" required maxLength={100} value={f.name} onChange={(value: string) => setF({ ...f, name: value })} /></div>
           <Select id="n-cat" label="カテゴリ" value={f.categoryId} onChange={(v) => setF({ ...f, categoryId: v })}>
             {categories.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
@@ -101,10 +105,6 @@ function AdminInventory() {
           {f.mode === "quantity" && (
             <div className="field"><label htmlFor="n-total">総数</label><input id="n-total" className="input" type="number" min={1} inputMode="numeric" value={f.total} onChange={(e) => setF({ ...f, total: Math.max(1, Number(e.target.value) || 1) })} /></div>
           )}
-          <div className="field">
-            <span className="label">写真</span>
-            <ItemImagesEditor entries={images} onChange={setImages} onError={setError} disabled={busy} />
-          </div>
           <Button fullWidth={false} type="submit" disabled={busy || !f.name.trim() || !f.categoryId}>{busy ? "登録しています…" : "登録する"}</Button>
         </form>
       </section>

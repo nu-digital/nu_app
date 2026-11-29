@@ -646,6 +646,19 @@ export async function runAdminUiE2E(o) {
       await card.locator('img').waitFor();
       check(`[${label}] 物品一覧のカードに保存した写真が出る（画像が実際に読み込まれる）`, await card.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0));
 
+      // 物品追加の写真領域: フォーム最上部の正方形→選ぶとプレビュー→削除して「元に戻す」で戻せる
+      await page.goto(`${adminUrl}/admin/inventory`);
+      const dzEmpty = page.locator('.dropzone-empty');
+      await dzEmpty.waitFor();
+      const dzBox = await dzEmpty.boundingBox();
+      check(`[${label}] 物品追加の写真領域が正方形で、フォームの最上部にある`, Math.abs(dzBox.width - dzBox.height) < 2 && (await page.locator('form .field').first().locator('.dropzone').count()) === 1);
+      await page.setInputFiles('#item-images-input', [png(3)]);
+      await page.locator('.dropzone-main img').waitFor();
+      await page.getByRole('button', { name: '写真1を削除' }).click();
+      check(`[${label}] 写真を削除すると領域が空に戻り、「元に戻す」が出る`, (await dzEmpty.count()) === 1 && (await page.getByRole('button', { name: '元に戻す' }).count()) === 1);
+      await page.getByRole('button', { name: '元に戻す' }).click();
+      check(`[${label}] 「元に戻す」で写真が戻る・横溢れなし`, (await page.locator('.dropzone-main img').count()) === 1 && (await overflowOf(page)) <= 0);
+
       // カテゴリの管理（Admin/Owner）: 追加→名前変更→削除。一般メンバーは追加できない
       const cn = `確認用カテゴリ(${label})`;
       await page.goto(`${adminUrl}/admin/inventory/categories`);

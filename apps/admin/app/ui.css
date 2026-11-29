@@ -96,16 +96,69 @@
 .panel .item .stepper .charcoal-button { background: var(--color-surface); }
 
 /* 物品の画像の編集・管理一覧 */
-.image-tiles { list-style: none; padding: 0; margin: 0 0 var(--space-3); display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.image-tile { background: var(--color-bg); border-radius: var(--radius); padding: var(--space-2); }
-.tile-img { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius); overflow: hidden; background: var(--color-surface); }
-.tile-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tile-main, .tile-new { position: absolute; top: var(--space-1); left: var(--space-1); padding: 0 var(--space-2); border-radius: 4px; font-size: 12px; font-weight: 700; line-height: 20px; color: #fff; background: var(--color-brand); }
-.tile-new { left: auto; right: var(--space-1); background: rgba(31, 31, 31, .8); }
-.tile-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); margin-top: var(--space-2); }
-.tile-actions .charcoal-button { width: 100%; padding-left: var(--space-2); padding-right: var(--space-2); font-size: 13px; }
-.tile-actions .charcoal-button[data-variant="Default"] { background: var(--color-surface); }
-.tile-actions .charcoal-button[data-variant="Danger"] { grid-column: 1 / -1; }
+/* 画像のアップロード領域（components/ImageDropzone。写真が主役の正方形の領域＋サムネイル列） */
+.dz-file { display: none; }
+.dropzone { position: relative; width: 100%; max-width: 360px; margin: 0 0 var(--space-3); }
+.dropzone[data-aspect="wide"] { max-width: 520px; }
+.dropzone-empty, .dropzone-main { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-l); }
+.dropzone[data-aspect="wide"] .dropzone-empty, .dropzone[data-aspect="wide"] .dropzone-main { aspect-ratio: 16 / 9; }
+.dropzone-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4);
+  font: inherit; color: var(--color-muted); text-align: center; cursor: pointer;
+  background: var(--color-surface); border: 2px dashed var(--color-field-border);
+  transition: background-color .2s, border-color .2s, color .2s, transform .2s;
+}
+.dropzone-empty strong { font-size: 1.0625rem; color: var(--color-ink); }
+.dropzone-empty span { font-size: .875rem; }
+.dropzone-empty:hover:not(:disabled) { background: var(--color-surface-hover); color: var(--color-ink); }
+.dropzone-empty:focus-visible { border-color: var(--color-brand); box-shadow: var(--focus); border-radius: var(--radius-l); }
+.dropzone-empty:disabled { cursor: not-allowed; opacity: .6; }
+.dropzone.is-dragging .dropzone-empty { background: var(--color-info-bg); border-color: var(--color-brand); color: var(--color-brand); transform: scale(1.01); }
+.dropzone-main { position: relative; overflow: hidden; padding: 0; background: var(--color-surface); }
+.dropzone-main > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dropzone-main-actions { position: absolute; left: var(--space-2); right: var(--space-2); bottom: var(--space-2); display: flex; gap: var(--space-2); justify-content: flex-end; }
+.dropzone-veil {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; border-radius: var(--radius-l); pointer-events: none;
+  background: rgba(230, 240, 251, .88); border: 2px dashed var(--color-brand); color: var(--color-brand); font-weight: 700;
+}
+.dropzone-busy { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; border-radius: var(--radius-l); background: rgba(255, 255, 255, .75); font-weight: 700; }
+.dz-btn {
+  min-height: var(--tap); min-width: var(--tap); padding: 0 var(--space-3); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  border: 0; border-radius: var(--radius); color: var(--color-ink); background: var(--color-surface); transition: background-color .2s;
+}
+.dz-btn:hover:not(:disabled) { background: var(--color-surface-hover); }
+.dz-btn:disabled { opacity: .4; cursor: not-allowed; }
+.dropzone-main-actions .dz-btn { background: rgba(255, 255, 255, .94); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.dz-danger { color: var(--color-error); }
+.dz-link { background: transparent; color: var(--color-brand); text-decoration: underline; padding: 0 var(--space-2); }
+.dropzone-thumbs { list-style: none; padding: 0; margin: var(--space-3) 0 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.dz-thumb { padding: 0; }
+.dz-thumb-img { position: relative; aspect-ratio: 1 / 1; border-radius: var(--radius); overflow: hidden; background: var(--color-surface); }
+.dz-thumb-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dz-thumb-img .tile-new { top: auto; bottom: var(--space-1); left: var(--space-1); right: auto; }
+.dz-x {
+  position: absolute; top: var(--space-1); right: var(--space-1); width: var(--tap); height: var(--tap); padding: 0; font: inherit; font-size: 20px; line-height: 1; cursor: pointer;
+  border: 0; border-radius: 999px; color: #fff; background: rgba(31, 31, 31, .72);
+}
+.dz-x:hover:not(:disabled) { background: rgba(31, 31, 31, .9); }
+.dz-x:disabled { opacity: .4; cursor: not-allowed; }
+.dz-thumb-actions { display: flex; gap: var(--space-1); margin-top: var(--space-1); }
+.dz-thumb-actions .dz-btn { flex: 1 1 0; min-width: 0; padding: 0; }
+.dz-add-li { display: flex; }
+.dz-add {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); width: 100%; min-height: 132px;
+  font: inherit; font-size: .875rem; font-weight: 700; cursor: pointer; color: var(--color-muted);
+  background: var(--color-surface); border: 2px dashed var(--color-field-border); border-radius: var(--radius); transition: background-color .2s, color .2s;
+}
+.dz-add:hover:not(:disabled) { background: var(--color-surface-hover); color: var(--color-ink); }
+.dz-add:disabled { opacity: .5; cursor: not-allowed; }
+.dz-camera { display: block; margin-top: var(--space-2); min-height: var(--tap); padding: 0 var(--space-2); font: inherit; font-weight: 700; cursor: pointer; border: 0; background: transparent; color: var(--color-brand); text-decoration: underline; }
+.dz-undo { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius); background: var(--color-surface); font-size: .875rem; }
+.dz-undo span { flex: 1 1 auto; }
+.dropzone button:focus-visible { box-shadow: var(--focus); border-radius: var(--radius); }
+.image-tile { background: var(--color-bg); border-radius: var(--radius); }
+.tile-main, .tile-new { position: absolute; top: var(--space-2); left: var(--space-2); padding: 0 var(--space-2); border-radius: 4px; font-size: 12px; font-weight: 700; line-height: 20px; color: #fff; background: var(--color-brand); }
+.tile-new { left: auto; right: var(--space-2); background: rgba(31, 31, 31, .8); }
 .admin-item { align-items: center; flex-wrap: nowrap; }
 .admin-item .grow { min-width: 0; }
 .admin-item-thumb { width: 56px; height: 56px; flex: none; border-radius: var(--radius); overflow: hidden; background: var(--color-surface); display: grid; place-items: center; color: var(--color-muted); font-weight: 700; }
@@ -116,7 +169,6 @@
 .inline-form .charcoal-button { margin-bottom: var(--space-4); }
 a.item-card, a.item-card:hover { color: var(--color-ink); }
 .detail-main .item-status + .bio { margin-top: var(--space-3); }
-.tile-actions .charcoal-button:nth-child(3):not([data-variant="Danger"]) { grid-column: 1 / -1; }
 input[type="file"] { max-width: 100%; }
 
 /* 記事・作品の一覧 */

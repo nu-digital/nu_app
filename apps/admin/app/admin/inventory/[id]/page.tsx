@@ -80,7 +80,7 @@ function Edit() {
       <section className="panel" aria-labelledby="photo-title">
         <h2 id="photo-title">写真</h2>
         <p className="hint">物品の一覧・詳細に、ログイン中のメンバーへ表示されます（インターネットには公開されません）。先頭の写真が一覧に出ます。</p>
-        <ItemImagesEditor entries={images} onChange={setImages} onError={(text) => setMsg({ kind: "error", text })} disabled={busy} />
+        <ItemImagesEditor entries={images} onChange={setImages} onError={(text) => setMsg({ kind: "error", text })} busy={busy} />
         <div className="actions">
           <Button fullWidth={false} type="button" disabled={busy || !imagesChanged} onClick={() => act(async () => { await commitImages(id, images); return "写真を保存しました。"; })}>写真を保存する</Button>
           {imagesChanged && <span className="hint">保存していない変更があります</span>}
