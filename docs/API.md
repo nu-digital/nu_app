@@ -272,6 +272,14 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| POST | `/expense/requests/{id}/classify` | Admin | 購入品の分類（inventory／digital_asset／expense_only）と、登録の準備（`plan`）を決める。承認時の「物品管理に追加しますか？」 |
+| POST | `/expense/requests/{id}/register-inventory` | Admin | 受領を確認して物品管理に登録（新規作成／既存の物品へ数量を追加。二重登録なし） |
+| POST | `/expense/requests/{id}/register-asset` | Admin | 購入申請からデジタルアセットとして登録（二重登録なし） |
+| GET | `/assets` | Member | デジタルアセット・ソフトウェア・ライセンスの一覧（秘密は保存・表示しない） |
+| POST | `/assets` | Admin | デジタルアセットの登録（申請と関係なく） |
+| GET | `/assets/{id}` | Member | デジタルアセットの詳細（利用者・使っている制作） |
+| PATCH | `/assets/{id}` | Admin | デジタルアセットの編集 |
+| PUT | `/assets/{id}/users` | Admin | 利用者と使っている制作（作品・イベント）の設定。利用可能人数を超えると422 |
 | POST | `/expense/years/{id}/transfers` | Admin | 予算振替（カテゴリ間で予算を移す。上限は当初予算の30%を暫定。超える場合は確認つき。履歴に残る） |
 | GET | `/expense/years/{id}/transfers` | Admin | 予算振替の履歴 |
 | POST | `/expense/requests/{id}/paper-receipt` | 申請者本人 | 紙の領収書を管理者に直接渡す、と申告する（購入報告後） |
@@ -295,6 +303,8 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - `GET /expense/product-image?url=`: 同じ制限で画像（JPEG・PNG・WebP・GIF。マジックバイトで確認・2MiB）を取得して返す（`nosniff`・CSP sandbox）。取得した画像のDBへの保存は物品化（P6）のときに既存の画像処理を通す。
 - 台帳の同期: `GET /expense/sync` → `{mode, counts:{pending,done,conflict,dead}, stuck:[{number,status,attempts,lastError,updatedAt}], log:[{at,number,mode,action,detail}]}`（`mode`は`SHEETS_SYNC_MODE`）。`POST /expense/sync/{id}/retry`は`conflict`・`dead`を`pending`に戻す（手編集との競合は、シート側を直す・または元に戻してから再試行する）。同期は承認以降の申請だけを、申請ID（N列）で行を探して反映する。競合・失敗は通知`expense.sync_failed`。設計は design/phase3-accounting.md §19。
 - AI補助: `POST /expense/requests/{id}/assist` `{messages:[{role:"user"|"assistant",text}], product?:{title,siteName,brand,description,priceRaw,currency,url}}` → 200 `{reply, changed:[項目名], notes:[…], hints:[{ruleId,name,description}], draft:<申請>}`。`messages`は最大12件・各2000文字・合計8000文字で、最後は`user`。`product`は商品情報の読み取り結果（**信頼できないデータ**として扱う）。**AIが使えるのは`update_draft`だけ**（件名・購入先・URL・数量・単価・送料・割引・理由・目的の区分・カテゴリ名・作品/イベント名。申請の確定・承認・領収書の確認・金額の合計の指定はできない）。値は申請の入力と同じ検査（不正なら更新せず`notes`で知らせる）。会話の内容はサーバーに保存しない（使用量だけ`expense_ai_usage`）。**キー未設定・合算の予算が90%以上・ぬるがクレジット切れ・会計のAI補助だけの月額（既定$10）超過は503**、利用者ごとに1日30回・1分6回（429）、実Claude APIはテストで呼ばない。
+- 分類と登録: `GET /expense/requests/{id}`は管理者にだけ`classification:{classification,suggestion:{kind,confidence,rule},registerPlan,linkedItemId,assetId,duplicates:[{itemId,name}]}`を返す。**`suggestion`はキーワードの規則による提案で確定ではない**（判断できないときは`kind`が空）。`duplicates`は既存の物品との名前の類似（自動では結び付けない）。`POST .../classify` `{kind,plan?:{name,categoryId,quantity,location,description}}`で分類と**登録の準備**（承認時に決める）を保存。`POST .../register-inventory` `{received:true,existingItemId?,name?,categoryId?,quantity?,location?,description?}`は、**購入報告の後・`received:true`（実物の受領を確認）**のときだけ登録できる（準備の内容が既定。`existingItemId`があれば既存の物品（数量管理）へ数量を追加し、無ければ新しい物品（数量管理）を作る）。**1つの申請から二重に登録しない**（409 `ALREADY_REGISTERED`）。個体管理の物品への追加は409 `NOT_QUANTITY_MODE`。`POST .../register-asset` `{received:true,kind?,licenseType?,seats?,expiresOn?,...}`も同様（ライセンス形態を確認できなければ`unknown`のまま）。
+- デジタルアセット（`/assets`）: 名前・種類（asset/software/subscription/other）・購入元・URL・ライセンス形態（perpetual/subscription/personal/team/seat/unknown）・利用可能人数・購入日・金額・契約期限・自動更新・購入者・関連する申請・備考。**ライセンスキー・パスワードは保存しない**。一覧はメンバーに見えるが、アセットのファイル自体の配布ではない。
 - 予算振替: `POST /expense/years/{id}/transfers` `{fromCategoryId,toCategoryId,amountYen,reason,confirmOverLimit?}` → 201 `{id,amountYen,overLimit,limitYen,transferredOutYen,fromBudgetYen,toBudgetYen}`。**上限（暫定）: 振替元がその年度に渡した合計が、振替元の当初予算の`transferLimitPct`％（既定30）以内**。超える場合は422 `TRANSFER_LIMIT`（計算の内訳つき）。制度上問題ないと確認した管理者が`confirmOverLimit:true`を付けたときだけ実施し、履歴に`overLimitConfirmed`で残る。振替元の予算枠を超える金額は422 `INSUFFICIENT_BUDGET`。予算枠の合計は変わらない。振替は削除できない（追記のみ）。年度の予算枠を`PUT .../budget`で再設定すると、当初予算が更新され、現在の予算枠は「当初予算＋振替の受け取り−渡し」で再計算される。
 - `GET /expense/summary`の追加項目: `byStatus{submittedYen,approvedYen,purchasedYen,settledYen}`（申請中・承認済み・購入済み（未精算）・精算済み。二重計上なし）、`categories[{id,name,initialYen,budgetYen,purchasedYen,scheduledYen,unapprovedYen,remainingYen,afterScheduledYen,usedRate}]`（予算枠のないカテゴリの支出も「予算外」として出る）、`monthly[{month,amountYen,count}]`（購入済み以降の実額。購入日のJST月）、`transfers`（予算振替の履歴）、`recent`（最近の申請10件）、`transferLimitPct`。
 - 紙の領収書: 申請者は購入報告後に`POST .../paper-receipt`で「紙で提出する」と申告できる（画面の案内:「紙の領収書は管理者に直接お渡しください。」）。管理者が原本を受領したら`POST .../paper-receipt/received`（自分の申請は403）。受領すると申請は確認待ち（`receipt_submitted`）になり、`receipts/decision`で確認（`verified`）・不備の差し戻し（`rejected`＝紙は再提出待ちに戻る）。申請の`paperReceipt`は`""`/`promised`/`received`。**領収書が未提出（電子のDrive保存も紙の受領もない）のまま精算にはできない**（精算は確認済みからだけ）。

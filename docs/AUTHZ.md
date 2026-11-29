@@ -122,6 +122,14 @@
 | `expense.requests.update` | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） |
 | `expense.requests.transition` | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） |
 | `expense.summary` | GET | `/expense/summary` | Admin |
+| `expense.classify` | POST | `/expense/requests/{id}/classify` | Admin |
+| `expense.register_inventory` | POST | `/expense/requests/{id}/register-inventory` | Admin |
+| `expense.register_asset` | POST | `/expense/requests/{id}/register-asset` | Admin |
+| `assets.list` | GET | `/assets` | Member |
+| `assets.create` | POST | `/assets` | Admin |
+| `assets.get` | GET | `/assets/{id}` | Member |
+| `assets.update` | PATCH | `/assets/{id}` | Admin |
+| `assets.users` | PUT | `/assets/{id}/users` | Admin |
 | `expense.transfers.create` | POST | `/expense/years/{id}/transfers` | Admin |
 | `expense.transfers.list` | GET | `/expense/years/{id}/transfers` | Admin |
 | `expense.paper.declare` | POST | `/expense/requests/{id}/paper-receipt` | 申請者本人 |

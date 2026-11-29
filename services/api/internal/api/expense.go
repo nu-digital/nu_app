@@ -750,7 +750,11 @@ func (s *server) getExpenseRequest(w http.ResponseWriter, r *http.Request) {
 		hs = append(hs, hv{h.At.Time, h.ActorName, h.Action, h.FromStatus.String, h.ToStatus.String, json.RawMessage(h.Diff), h.Note})
 	}
 	act := expense.Actor{IsRequester: row.RequesterID == a.Identity.UserID, IsAdmin: isAdminRoles(a)}
-	httpx.JSON(w, http.StatusOK, map[string]any{"request": toRequestView(row, "", act), "history": hs})
+	res := map[string]any{"request": toRequestView(row, "", act), "history": hs}
+	if isAdminRoles(a) {
+		res["classification"] = s.classificationInfo(r.Context(), q, row) // 分類の提案・登録の準備・重複の候補（管理者のみ）
+	}
+	httpx.JSON(w, http.StatusOK, res)
 }
 
 func (s *server) updateExpenseRequest(w http.ResponseWriter, r *http.Request) {
