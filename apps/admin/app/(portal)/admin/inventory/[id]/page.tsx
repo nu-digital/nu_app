@@ -13,7 +13,7 @@ import { Loading } from "@/components/ui/States";
 import TextField from "@/components/ui/TextField";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { createUnit, describe, getItem, listCategories, updateItem, type Category, type ItemDetail } from "@/lib/api";
+import { describe, getItem, listCategories, updateItem, type Category, type ItemDetail } from "@/lib/api";
 import { commitImages, fromExisting, type ImageEntry } from "@/lib/item-images";
 
 export default function AdminItemPage() {
@@ -33,8 +33,6 @@ function Edit() {
   const [f, setF] = useState({ name: "", categoryId: "", location: "", description: "" });
   const [total, setTotal] = useState(1);
   const [reason, setReason] = useState("");
-  const [tag, setTag] = useState("");
-  const [serial, setSerial] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -75,7 +73,7 @@ function Edit() {
     <main className="page">
       <p><Link href="/admin/inventory">← 物品の管理へ</Link></p>
       <h1>{it.name}</h1>
-      <p className="meta">{it.mode === "quantity" ? "数量で管理" : "個体ごとに管理"}（管理方式は、貸出や個体ができたあとは変えられません）</p>
+      <p className="meta">数量で管理（総数・貸出中・貸出可能数は自動で計算されます）</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       <section className="panel" aria-labelledby="photo-title">
         <h2 id="photo-title">写真</h2>
@@ -100,7 +98,6 @@ function Edit() {
         </form>
       </section>
 
-      {it.mode === "quantity" ? (
         <section className="panel" aria-labelledby="total-title">
           <h2 id="total-title">総数を変える</h2>
           <p className="hint">現在の総数は{it.totalQuantity}個、貸出中は{outstanding}個です。貸出中の数より少なくはできません。変更は理由つきで履歴に残ります。</p>
@@ -110,22 +107,6 @@ function Edit() {
             <Button fullWidth={false} type="submit" disabled={busy || !reason.trim() || total === it.totalQuantity}>総数を変更する</Button>
           </form>
         </section>
-      ) : (
-        <section className="panel" aria-labelledby="unit-title">
-          <h2 id="unit-title">個体を登録する</h2>
-          <ul className="items">
-            {it.units.map((u) => (
-              <li key={u.id} className="item" data-tag={u.assetTag}><div><strong>{u.assetTag}</strong><div className="user-id">{u.loaned ? `貸出中: ${u.loaned.borrowerDisplayName}さん` : "在庫あり"}</div></div></li>
-            ))}
-            {it.units.length === 0 && <li className="hint">個体がまだありません。</li>}
-          </ul>
-          <form onSubmit={(e) => { e.preventDefault(); void act(async () => { await createUnit(id, tag.trim(), serial.trim() || undefined); const t = tag.trim(); setTag(""); setSerial(""); return `管理番号 ${t} を登録しました。`; }); }}>
-            <div className="field"><TextField id="u-tag" label="管理番号（必須）" required maxLength={50} value={tag} onChange={setTag} /></div>
-            <div className="field"><TextField id="u-serial" label="シリアル番号" maxLength={100} value={serial} onChange={setSerial} /></div>
-            <Button fullWidth={false} type="submit" disabled={busy || !tag.trim()}>個体を登録する</Button>
-          </form>
-        </section>
-      )}
 
       <section className="panel" aria-labelledby="arch-title">
         <h2 id="arch-title">この物品を削除する</h2>

@@ -8,7 +8,6 @@ import AppShell from "@/components/AppShell";
 import ItemStatusBadges from "@/components/ItemStatus";
 import MediaImg from "@/components/MediaImg";
 import Notice from "@/components/Notice";
-import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Dialog from "@/components/ui/Dialog";
 import { Loading } from "@/components/ui/States";
@@ -92,7 +91,7 @@ function Detail() {
   if (!it) return <main className="page"><Loading /></main>;
 
   const s = itemStatus(it);
-  const max = it.mode === "quantity" ? it.available : 1;
+  const max = it.available;
   const myLoans = it.loans.filter((l) => l.mine);
   const otherLoans = it.loans.filter((l) => !l.mine);
   const qtyNow = Math.min(qty, Math.max(1, max));
@@ -124,7 +123,6 @@ function Detail() {
           {msg && <Notice kind="error">{msg}</Notice>}
 
           <section className="borrow-box" aria-labelledby="stock-title">
-            {it.mode === "quantity" ? (
               <>
                 <h2 id="stock-title">{mineTotal > 0 ? (s.available > 0 ? "借りる・返す" : "返す") : s.available > 0 ? "借りる" : "貸出中"}</h2>
                 <p className="stock"><strong>残り {s.available}個</strong> / 全{s.total}個{it.outstanding > 0 ? `（貸出中 ${it.outstanding}個）` : ""}</p>
@@ -145,26 +143,6 @@ function Detail() {
                   </ul>
                 )}
               </>
-            ) : (
-              <>
-                <h2 id="stock-title">{it.units.some((u) => u.mine) ? "借りる・返す" : s.available > 0 ? "個体を選んで借りる" : "貸出中"}</h2>
-                {it.units.length === 0 && <p className="hint">個体がまだ登録されていません。</p>}
-                <ul className="items">
-                  {it.units.filter((u) => u.state === "active").map((u) => (
-                    <li key={u.id} className="item" data-tag={u.assetTag}>
-                      <div>
-                        <strong>{u.assetTag}</strong>{" "}
-                        {u.mine ? <Badge tone="info">あなたが借りています</Badge> : u.loaned ? <Badge tone="danger">貸出中</Badge> : <Badge tone="success">借りられます</Badge>}
-                        {u.loaned && !u.mine && <div className="user-id">{u.loaned.borrowerDisplayName}さん（{u.loaned.elapsedDays}日目）</div>}
-                      </div>
-                      {!u.loaned && <Button fullWidth={false} type="submit" disabled={busy} onClick={() => act(async () => { await createLoan({ itemId: it.id, unitId: u.id }); return `${u.assetTag} を借りました。`; })}>借りる</Button>}
-                      {u.loaned && u.mine && u.loanId && <Button variant="primary" fullWidth={false} disabled={busy} onClick={() => openReturn(u.loanId!, u.assetTag, 1, false)}>返す</Button>}
-                      {u.loaned && !u.mine && u.loanId && <Button variant="default" fullWidth={false} disabled={busy} onClick={() => openReturn(u.loanId!, `${u.assetTag}（${u.loaned!.borrowerDisplayName}さん）`, 1, true)}>代わりに返す</Button>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
           </section>
         </div>
       </div>

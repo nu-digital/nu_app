@@ -27,7 +27,7 @@ function AdminInventory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ name: "", categoryId: "", location: "", description: "", mode: "quantity" as "quantity" | "individual", total: 1 });
+  const [f, setF] = useState({ name: "", categoryId: "", location: "", description: "", total: 1 });
   const [images, setImages] = useState<ImageEntry[]>([]);
   const [version, setVersion] = useState(0);
 
@@ -58,9 +58,9 @@ function AdminInventory() {
     setError("");
     let created: Item | null = null;
     try {
-      created = await createItem({ name: f.name.trim(), categoryId: f.categoryId, location: f.location.trim(), description: f.description.trim(), mode: f.mode, ...(f.mode === "quantity" ? { totalQuantity: f.total } : {}) });
+      created = await createItem({ name: f.name.trim(), categoryId: f.categoryId, location: f.location.trim(), description: f.description.trim(), mode: "quantity", totalQuantity: f.total });
       if (images.length > 0) await commitImages(created.id, images);
-      toast("success", `「${created.name}」を登録しました。${f.mode === "individual" ? "個体（管理番号）は編集画面から登録してください。" : ""}`);
+      toast("success", `「${created.name}」を登録しました。`);
       setF({ ...f, name: "", description: "", location: "" });
       setImages([]);
       setVersion((v) => v + 1);
@@ -98,13 +98,7 @@ function AdminInventory() {
           </Select>
           <div className="field"><TextField id="n-loc" label="保管場所" maxLength={50} value={f.location} onChange={(value: string) => setF({ ...f, location: value })} /></div>
           <Textarea id="n-desc" label="説明" rows={3} maxLength={1000} value={f.description} onChange={(v) => setF({ ...f, description: v })} />
-          <Select id="n-mode" label="管理方式" value={f.mode} onChange={(v) => setF({ ...f, mode: v as "quantity" | "individual" })}>
-            <option value="quantity">数量で管理（ケーブルなど）</option>
-            <option value="individual">個体ごとに管理（管理番号をつける機材）</option>
-          </Select>
-          {f.mode === "quantity" && (
-            <div className="field"><label htmlFor="n-total">総数</label><input id="n-total" className="input" type="number" min={1} inputMode="numeric" value={f.total} onChange={(e) => setF({ ...f, total: Math.max(1, Number(e.target.value) || 1) })} /></div>
-          )}
+          <div className="field"><label htmlFor="n-total">総数</label><input id="n-total" className="input" type="number" min={1} inputMode="numeric" value={f.total} onChange={(e) => setF({ ...f, total: Math.max(1, Number(e.target.value) || 1) })} /></div>
           <Button fullWidth={false} type="submit" disabled={busy || !f.name.trim() || !f.categoryId}>{busy ? "登録しています…" : "登録する"}</Button>
         </form>
       </section>
@@ -115,7 +109,7 @@ function AdminInventory() {
             {items.map((it) => (
               <li key={it.id} className="item admin-item" data-name={it.name}>
                 <div className="admin-item-thumb">{it.photoMediaId ? <MediaImg id={it.photoMediaId} lazy /> : <span aria-hidden="true">{Array.from(it.name)[0]}</span>}</div>
-                <div className="grow"><strong>{it.name}</strong><div className="user-id">{it.category} ・ {it.mode === "quantity" ? `数量管理 ・ 総数${it.totalQuantity}` : `個体管理 ・ ${it.unitCount}個体`}</div></div>
+                <div className="grow"><strong>{it.name}</strong><div className="user-id">{it.category} ・ 総数{it.totalQuantity}個 ・ 貸出中{it.outstanding}個</div></div>
                 <Button variant="default" fullWidth={false} href={`/admin/inventory/${it.id}`}>編集・個体</Button>
               </li>
             ))}

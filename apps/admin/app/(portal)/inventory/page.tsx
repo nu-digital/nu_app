@@ -137,7 +137,7 @@ function Inventory({ canManage }: { canManage: boolean }) {
           {filtered ? "検索語やカテゴリを変えてみてください。" : canManage ? "管理画面から物品と写真を登録できます。" : "管理者が登録すると、ここに表示されます。"}
         </EmptyState>
       ) : (
-        <ul className="grid">
+        <ul className="grid inventory-grid">
           <AnimatePresence mode="popLayout" initial={false}>
           {items.map((it) => {
             const s = itemStatus(it);

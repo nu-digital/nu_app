@@ -437,3 +437,12 @@ a.shortcut { color: var(--color-brand); }
 .route-fade { animation: route-fade-in var(--motion-base, .2s) var(--ease-out, ease-out) both; }
 @keyframes route-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .route-fade { animation: none; } }
+
+/* 物品の一覧: スマホは3列（写真が主役。文字は小さめにして収める） */
+@media (max-width: 640px) {
+  .inventory-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .inventory-grid .item-body { padding: var(--space-1) 0 var(--space-2); }
+  .inventory-grid .item-body h2 { font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .inventory-grid .item-body .meta, .inventory-grid .item-body .hint { font-size: 11px; }
+  .inventory-grid .item-card .thumb { font-size: 1.5rem; }
+}

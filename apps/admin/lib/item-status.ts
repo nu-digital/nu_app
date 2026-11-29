@@ -10,11 +10,11 @@ export type ItemStatusKey = "available" | "partial" | "none" | "empty";
 export type ItemStatus = { key: ItemStatusKey; label: string; tone: "success" | "warning" | "danger" | "neutral"; total: number; available: number; mine: number; note: string };
 
 export function itemStatus(it: Pick<Item, "mode" | "totalQuantity" | "unitCount" | "available" | "borrowedByMe">): ItemStatus {
-  const total = it.mode === "quantity" ? it.totalQuantity : it.unitCount;
+  const total = it.totalQuantity;
   const available = Math.max(0, it.available);
   const mine = it.borrowedByMe ?? 0;
   const base = { total, available, mine };
-  if (total === 0) return { ...base, key: "empty", label: it.mode === "individual" ? "個体が未登録" : "在庫なし", tone: "neutral", note: it.mode === "individual" ? "管理者が個体を登録するまで借りられません" : "" };
+  if (total === 0) return { ...base, key: "empty", label: "在庫なし", tone: "neutral", note: "" };
   if (available === 0) return { ...base, key: "none", label: "すべて貸出中", tone: "danger", note: "返却されるまで借りられません" };
   if (available >= total) return { ...base, key: "available", label: "貸出可能", tone: "success", note: total > 1 ? `${total}個すべて借りられます` : "" };
   return { ...base, key: "partial", label: "一部貸出中", tone: "warning", note: `${total}個のうち${available}個が借りられます` };

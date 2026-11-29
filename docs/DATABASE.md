@@ -46,7 +46,7 @@
 | `expense_receipts` | 領収書（申請ID・連番・DriveファイルID・Drive上の名前・元のファイル名・形式・サイズ・SHA-256・提出者・状態 submitted/verified/rejected/superseded・確認者・メモ）（00027） | **削除不可（トリガー）**。原本はDriveにありVPSには無い |
 | `expense_rules` | 大学・団体の規則（confirm/ai_hint/info。管理者が追加・無効化）（00025） | 把握済みの4規則だけを初期投入。未提供の規則は推測で入れない |
 | `inventory_item_images` | `item_id`, `media_id`, `sort_order` | 物品の画像（複数。先頭がメイン。最大8枚はAPIで検査）。`media_references`の`inventory_item`/`photo`と対で更新（00021で「1所有者1画像」の制約を`profile`だけにした） |
-| `inventory_units` | `id`, `item_id`, `asset_tag`, `serial_number`, `state`, `archived_at` | 個体管理のみ。管理番号は同一物品内で一意 |
+| `inventory_units` | `id`, `item_id`, `asset_tag`, `serial_number`, `state`, `archived_at` | **廃止（#248。読み取り専用で残す）**。旧・個体管理のみ。管理番号は同一物品内で一意 |
 | `inventory_loans` | `id`, `item_id`, `unit_id`, `borrower_user_id`, `quantity`, `borrowed_at` | 数量管理時 unit_id NULL。個体管理時 quantity=1 |
 | `inventory_returns` | `id`, `loan_id`, `actor_user_id`, `quantity`, `returned_at`, `location`（返却した場所。既定''。00022） | 返却者は借りた人と異なってよい。partial return可 |
 | `inventory_adjustments` | `id`, `item_id`, `actor_user_id`, `before_quantity`, `after_quantity`, `reason`, `created_at` | 管理数量の変更や訂正履歴 |

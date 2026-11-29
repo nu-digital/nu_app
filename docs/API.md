@@ -67,8 +67,8 @@ Base: `https://app.nu-digital.jp/api/v1`。公開サイトは内部ネットワ�
 | `PATCH /inventory/categories/{id}`（Admin） | `{name}`（物品のカテゴリ名も同期） | 200 | 404、409 `NAME_TAKEN`・`SYSTEM_CATEGORY`（「その他」は名前を変えられない）、422 |
 | `PUT /inventory/categories/order`（Admin） | `{ids:[…]}`（全カテゴリを並べたい順に。過不足・重複は422） | 200 `{items}` | 422 |
 | `DELETE /inventory/categories/{id}?moveTo=<ID>`（Admin） | 使われていなければそのまま削除。**使用中でも移し先の指定は不要**で、物品（廃止した物品を含む）は自動で「その他」（システムカテゴリ）へ移ってから削除される（`moveTo`は任意）。「その他」は削除できない | 204 | 404、409 `SYSTEM_CATEGORY`、422 |
-| `POST /inventory/items/{id}/units`（Admin） | `{assetTag,serialNumber?}`（個体管理のみ） | 201 | 409 `TAG_TAKEN`・`WRONG_MODE`・`ARCHIVED` |
-| `POST /inventory/loans` | 数量管理 `{itemId,quantity}`／個体管理 `{itemId,unitId}`（借りた本人はセッションのユーザー。指定項目なし） | 201 `{id,itemId,unitId,quantity,borrowedAt,remaining}` | 409 `INSUFFICIENT_STOCK`・`UNIT_UNAVAILABLE`・`ARCHIVED`、422 |
+| `POST /inventory/items/{id}/units`（Admin） | **廃止**（個体管理の廃止。UX-3） | 410 `UNITS_RETIRED` | 403 |
+| `POST /inventory/loans` | `{itemId,quantity}`（個体指定は廃止）（借りた本人はセッションのユーザー。指定項目なし） | 201 `{id,itemId,unitId,quantity,borrowedAt,remaining}` | 409 `INSUFFICIENT_STOCK`・`UNIT_UNAVAILABLE`・`ARCHIVED`、422 |
 | `POST /inventory/loans/{id}/returns` | `{quantity?, location?}`（省略=残りをすべて。**誰でも他人の貸出を返却できる**＝代理返却。部分返却可。`location`=返却場所・任意・50文字以内・改行不可。入力して現在の保管場所と違えば、物品の保管場所を更新する。記録・履歴・Discordの返却通知に含める） | 200 `{loanId,returned,outstanding}` | 409 `EXCEEDS_OUTSTANDING`（未返却数を超える）・`ALREADY_RETURNED`（二重返却）、404、422（返却場所が不正） |
 | `GET /inventory/loans` | `q`（物品名・借りた人の表示名）, `mine=true`, `itemId`, `limit`, `cursor` | 200 `{items:[{id,itemId,itemName,assetTag,borrowerDisplayName,quantity(未返却),borrowedAt,elapsedDays,mine}],nextCursor}`（古い順） | 400 |
 | `GET /inventory/history` | `itemId?`, `limit`, `cursor` | 200 `{items:[{id,kind:"loan"\|"return",itemId,itemName,assetTag,borrowerDisplayName,actorDisplayName,quantity,at}],nextCursor}`（新しい順。返却では**借りた人と返却した人が別に分かる**） | 400 |
@@ -133,7 +133,7 @@ Base: `https://app.nu-digital.jp/api/v1`。公開サイトは内部ネットワ�
 | DELETE | `/inventory/categories/{id}` | Admin | カテゴリの削除（使用中の物品は自動で「その他」へ移る。「その他」は不可） |
 | POST | `/inventory/items` | Admin | 物品追加（mode/総数/写真/保管場所等） |
 | PATCH | `/inventory/items/{id}` | Admin | 物品編集・数量調整（履歴保存） |
-| POST | `/inventory/items/{id}/units` | Admin | 個体登録 |
+| POST | `/inventory/items/{id}/units` | Admin | 廃止（410） |
 | POST | `/inventory/loans` | Member | 物品を借りる。数量または個体IDを指定 |
 | POST | `/inventory/loans/{id}/returns` | Member | 貸出レコードに返却数量を記録。代理返却可 |
 | GET | `/inventory/loans` | Member | 貸出中の一覧・経過日数、検索 |

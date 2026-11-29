@@ -54,10 +54,10 @@ export function seed() {
   // borrowedByMe は ownerでログインしたときの値（ペンタブレットを5個借りている）。モックはロールごとには変えない
   const base = { archived: false, borrowedByMe: 0 };
   const items: Item[] = [
-    { ...base, id: "i-camera", name: "ミラーレスカメラ", description: "撮影用。レンズ2本つき。", category: "機材", categoryId: "cat-gear", location: "部室 棚A", mode: "individual", totalQuantity: 2, outstanding: 1, unitCount: 2, available: 1, photoMediaId: "m-camera" },
+    { ...base, id: "i-camera", name: "ミラーレスカメラ", description: "撮影用。レンズ2本つき。", category: "機材", categoryId: "cat-gear", location: "部室 棚A", mode: "quantity", totalQuantity: 2, outstanding: 1, unitCount: 2, available: 1, photoMediaId: "m-camera" },
     { ...base, id: "i-tablet", name: "ペンタブレット", description: "", category: "機材", categoryId: "cat-gear", location: "部室 棚B", mode: "quantity", totalQuantity: 5, outstanding: 5, unitCount: 0, available: 0, photoMediaId: null, borrowedByMe: 5 },
     { ...base, id: "i-tripod", name: "三脚", description: "", category: "機材", categoryId: "cat-gear", location: "部室 ロッカー", mode: "quantity", totalQuantity: 4, outstanding: 1, unitCount: 0, available: 3, photoMediaId: null },
-    { ...base, id: "i-vr", name: "VRヘッドセット", description: "動作確認用。", category: "機材", categoryId: "cat-gear", location: "部室 棚C", mode: "individual", totalQuantity: 1, outstanding: 0, unitCount: 1, available: 1, photoMediaId: "m-vr" },
+    { ...base, id: "i-vr", name: "VRヘッドセット", description: "動作確認用。", category: "機材", categoryId: "cat-gear", location: "部室 棚C", mode: "quantity", totalQuantity: 1, outstanding: 0, unitCount: 1, available: 1, photoMediaId: "m-vr" },
     { ...base, id: "i-book", name: "デジタル作画の教科書", description: "初心者向けの入門書。", category: "書籍", categoryId: "cat-book", location: "本棚", mode: "quantity", totalQuantity: 2, outstanding: 0, unitCount: 0, available: 2, photoMediaId: null },
     { ...base, id: "i-cable", name: "延長コード（長い名前の例：たこ足配線タイプ・6口・3メートル・雷サージ対応）", description: "", category: "その他", categoryId: "cat-other", location: "部室 棚D", mode: "quantity", totalQuantity: 3, outstanding: 0, unitCount: 0, available: 3, photoMediaId: null },
   ];
