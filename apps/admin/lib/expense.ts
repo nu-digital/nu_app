@@ -4,7 +4,7 @@
 import { call, callForm, ok, toError } from "./api";
 
 export * from "./expense-view";
-import type { ExpenseRequest, Meta, Project, ProductInfo, Receipt, RequestDetail, RequestInput, Rule, Summary } from "./expense-view";
+import type { ExpenseRequest, Meta, Project, ProductInfo, Receipt, RequestDetail, RequestInput, Rule, Summary, SyncStatus, BudgetTransfer, TransferInput } from "./expense-view";
 
 export const getMeta = async () => ok<Meta>(await call("GET", "/expense/meta"), 200);
 export const listRequests = async (scopeAll: boolean) => ok<{ items: ExpenseRequest[] }>(await call("GET", `/expense/requests${scopeAll ? "?scope=all" : ""}`), 200);
@@ -40,3 +40,14 @@ export async function uploadReceipt(requestId: string, file: File, replaces?: st
   return r.json as Receipt;
 }
 
+
+/** 予算振替（管理者）。上限超過は422 TRANSFER_LIMIT。確認のうえ confirmOverLimit:true で再送する。 */
+export const createTransfer = async (yearId: string, b: TransferInput) =>
+  ok<{ id: string; amountYen: number; overLimit: boolean; limitYen: number }>(await call("POST", `/expense/years/${encodeURIComponent(yearId)}/transfers`, b), 201);
+export const listTransfers = async (yearId: string) => ok<{ items: BudgetTransfer[] }>(await call("GET", `/expense/years/${encodeURIComponent(yearId)}/transfers`), 200);
+/** 紙の領収書: 申請者が「紙で提出します」と申告／管理者が原本を受領 */
+export const declarePaperReceipt = async (id: string) => ok<ExpenseRequest>(await call("POST", `/expense/requests/${id}/paper-receipt`, {}), 200);
+export const receivePaperReceipt = async (id: string) => ok<ExpenseRequest>(await call("POST", `/expense/requests/${id}/paper-receipt/received`, {}), 200);
+/** 台帳（Google Sheets）の同期状況と再試行（管理者。{id}は申請ID） */
+export const getSync = async () => ok<SyncStatus>(await call("GET", "/expense/sync"), 200);
+export const retrySync = async (requestId: string) => ok<unknown>(await call("POST", `/expense/sync/${encodeURIComponent(requestId)}/retry`, {}), 200);
