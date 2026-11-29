@@ -438,6 +438,15 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
 		s.writeTxErr(w, r, err)
 		return
 	}
+	if content.Valid && !isAdminRoles(a) {
+		// 記事・作品への紐付けは、自分が作成者・共同編集者のものだけ（他人の下書きに勝手に紐付けない）
+		var mine bool
+		_ = s.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM contents c WHERE c.id = $1 AND (c.creator_user_id = $2 OR EXISTS (SELECT 1 FROM content_collaborators cc WHERE cc.content_id = c.id AND cc.user_id = $2)))`, content, a.Identity.UserID).Scan(&mine)
+		if !mine {
+			s.writeTxErr(w, r, invalid("紐付けられるのは、自分が作成者・共同編集者の記事・作品だけです"))
+			return
+		}
+	}
 	p, err := store.New(s.Pool).CreateProject(r.Context(), store.CreateProjectParams{Name: name, Kind: in.Kind, Status: in.Status, ContentID: content, StartsOn: st, EndsOn: en, Note: note, CreatedBy: a.Identity.UserID})
 	if err != nil {
 		s.writeTxErr(w, r, invalid("作品の紐付けが正しくありません"))

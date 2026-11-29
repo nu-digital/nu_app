@@ -125,6 +125,7 @@ var wantNoRelation = map[string][]string{
 	"expense.years.budget":          adminUp,
 	"expense.projects.create":       memberUp,
 	"expense.projects.update":       adminUp,
+	"expense.projects.get":          memberUp,
 	"expense.rules.create":          adminUp,
 	"expense.rules.update":          adminUp,
 	"expense.requests.list":         memberUp,

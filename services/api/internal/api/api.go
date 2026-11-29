@@ -160,6 +160,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PUT /expense/years/{id}/budget", s.setFiscalYearBudget)
 	mux.HandleFunc("POST /expense/projects", s.createProject)
 	mux.HandleFunc("PATCH /expense/projects/{id}", s.updateProject)
+	mux.HandleFunc("GET /expense/projects/{id}", s.getProject)
 	mux.HandleFunc("POST /expense/rules", s.createExpenseRule)
 	mux.HandleFunc("PATCH /expense/rules/{id}", s.updateExpenseRule)
 	mux.HandleFunc("GET /expense/requests", s.listExpenseRequests)

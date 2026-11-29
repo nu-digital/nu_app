@@ -286,6 +286,7 @@ var table = []Action{
 	{"expense.years.budget", "PUT", "/expense/years/{id}/budget", adminOnly},
 	{"expense.projects.create", "POST", "/expense/projects", anyMember},
 	{"expense.projects.update", "PATCH", "/expense/projects/{id}", adminOnly},
+	{"expense.projects.get", "GET", "/expense/projects/{id}", anyMember},
 	{"expense.rules.create", "POST", "/expense/rules", adminOnly},
 	{"expense.rules.update", "PATCH", "/expense/rules/{id}", adminOnly},
 	{"expense.requests.list", "GET", "/expense/requests", anyMember},

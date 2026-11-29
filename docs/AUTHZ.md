@@ -114,6 +114,7 @@
 | `expense.years.budget` | PUT | `/expense/years/{id}/budget` | Admin |
 | `expense.projects.create` | POST | `/expense/projects` | Member |
 | `expense.projects.update` | PATCH | `/expense/projects/{id}` | Admin |
+| `expense.projects.get` | GET | `/expense/projects/{id}` | Member（金額・申請の一覧は管理者と関係者だけ） |
 | `expense.rules.create` | POST | `/expense/rules` | Admin |
 | `expense.rules.update` | PATCH | `/expense/rules/{id}` | Admin |
 | `expense.requests.list` | GET | `/expense/requests` | Member（自分の申請）／Admin（`scope=all`で全件） |

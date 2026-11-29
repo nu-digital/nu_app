@@ -264,6 +264,7 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PUT | `/expense/years/{id}/budget` | Admin | 年度の使用可能額とカテゴリ別予算枠の設定 |
 | POST | `/expense/projects` | Member | 作品・イベントの登録（支出の紐付け先） |
 | PATCH | `/expense/projects/{id}` | Admin | 作品・イベントの編集・状態変更 |
+| GET | `/expense/projects/{id}` | Member | 作品・イベントの詳細: 紐付いた記事・作品（下書きを含む。内部の情報）・制作メンバー・使っているアセット・購入した物品。**`spending`・`requests`（金額・購入申請）は管理者と関係者（登録者・記事/作品の作成者/共同編集者/制作メンバー・アセットの利用者）だけ**（`canSeeSpending`）。公開サイトには一切出ない |
 | POST | `/expense/rules` | Admin | 会計規則の追加 |
 | PATCH | `/expense/rules/{id}` | Admin | 会計規則の編集・無効化 |
 | GET | `/expense/requests` | Member（自分の申請）／Admin（`scope=all`で全件） | 支出申請の一覧 |
