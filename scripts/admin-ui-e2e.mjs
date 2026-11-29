@@ -102,6 +102,11 @@ export async function runAdminUiE2E(o) {
       await page.goto(adminUrl + '/expense/admin');
       await page.getByText('管理者向けの画面です').waitFor();
       check(`[${label}] 会計の管理画面は、メンバーには案内だけが出る`, (await page.getByRole('button', { name: '承認する' }).count()) === 0);
+      // デジタルアセット: 一覧が開け（空のときは案内）、メンバーには登録の操作が出ない。横溢れなし
+      await page.goto(adminUrl + '/assets');
+      await page.getByRole('heading', { name: 'デジタルアセット', level: 1 }).waitFor();
+      check(`[${label}] デジタルアセットの画面が開け、横溢れがない`, (await overflow()) <= 0, `overflow=${await overflow()}`);
+      check(`[${label}] デジタルアセットの登録は、メンバーには出ない`, (await page.getByRole('button', { name: 'アセットを登録する' }).count()) === 0);
       await page.goto(adminUrl + '/');
       await page.getByRole('heading', { level: 1 }).waitFor();
 

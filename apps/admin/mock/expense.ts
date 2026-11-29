@@ -2,6 +2,7 @@
 // 状態遷移・自分の申請は承認不可・予算集計は services/api/internal/expense の規則を写したもの。本物の認可の検査には使わない。
 // 領収書（P5）・商品情報の取得（P2）・商品画像は docs/API.md「6. 会計」の契約に合わせている（Driveは使わず、ファイルの中身も保存しない）。
 import type { MockResponse } from "./handler.ts";
+import { createAssetsMock } from "./assets.ts";
 import { ROLE_USERS, type Role } from "./fixtures.ts";
 
 type Status = "draft" | "submitted" | "returned" | "approved" | "purchased" | "receipt_submitted" | "receipt_verified" | "settled" | "rejected" | "cancelled";
@@ -31,7 +32,7 @@ const invalid = (m: string) => err(422, "VALIDATION", m);
 const day = (offset: number) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
 const svg = (label: string, hue: number): MockResponse => ({ status: 200, contentType: "image/svg+xml", raw: `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="hsl(${hue},40%,85%)"/><text x="160" y="125" font-size="20" text-anchor="middle" fill="#333">${label}</text></svg>` });
 
-export function createExpenseMock(now: string) {
+export function createExpenseMock(now: string, db: { items: Record<string, unknown>[] } = { items: [] }) {
   const years = [{ id: "fy-2026", label: "2026年度", startsOn: "2026-04-01", endsOn: "2027-03-31", budgetYen: 900000 }];
   const categories = ["物品", "印刷", "通信費", "交通費", "アセット・ソフトウェア", "その他"].map((name, i) => ({ id: `ec-${i + 1}`, name }));
   const alloc: Record<string, Record<string, number>> = { "fy-2026": { "ec-1": 500000, "ec-2": 100000, "ec-4": 150000 } };
@@ -84,6 +85,11 @@ export function createExpenseMock(now: string) {
     return { ...rest, number: `EX-${String(sq).padStart(4, "0")}`, requesterName: nameOf(r.requesterId), nextAction: act ? yes : no };
   };
   const find = (id: string) => reqs.find((x) => x.id === id);
+  // 購入品の分類・物品登録・デジタルアセット・AI補助（mock/assets.ts）
+  const assetsMock = createAssetsMock(db, {
+    find: (id) => find(id) as never, view: view as never, push, projects, nameOf,
+    categoryName: (id) => categories.find((c) => c.id === id)?.name ?? "",
+  });
 
   function summary(fyId: string) {
     const fy = years.find((y) => y.id === fyId) ?? years[0];
@@ -136,6 +142,8 @@ export function createExpenseMock(now: string) {
 
   /** 会計のAPI。該当しなければ null を返す（呼び出し側が404にする）。 */
   return function handle(method: string, p: string, q: URLSearchParams, b: Record<string, unknown>, role: Role): MockResponse | null {
+    const extra = assetsMock.handle(method, p, q, b, role);
+    if (extra) return extra;
     if (!p.startsWith("/expense/")) return null;
     const me = ROLE_USERS[role];
     const isAdmin = role === "admin" || role === "owner";
@@ -210,7 +218,7 @@ export function createExpenseMock(now: string) {
     if ((m = p.match(/^\/expense\/requests\/([^/]+)$/))) {
       const r = find(m[1]);
       if (!r || (r.requesterId !== me.id && !isAdmin)) return err(404, "NOT_FOUND", "見つかりません");
-      if (method === "GET") return { status: 200, json: { request: view(r, role), history: hist[r.id] ?? [] } };
+      if (method === "GET") return { status: 200, json: { request: view(r, role), history: hist[r.id] ?? [], ...(isAdmin ? { classification: assetsMock.classificationOf(r as never) } : {}) } };
       if (method === "PATCH") {
         if (r.requesterId !== me.id) return forbidden();
         if (r.status !== "draft" && r.status !== "returned") return err(409, "NOT_EDITABLE", "申請後は内容を直せません（差し戻されたときに直せます）");
