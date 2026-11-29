@@ -4,6 +4,8 @@
 //	nuctl recover-owner --login-id <id> --confirm-login-id <id> --approver-note "<本人確認と承認の記録>"
 //	nuctl media-gc | media-verify | media-redact（画像の運用。docs/OPERATIONS.md）
 //	nuctl import-legacy（既存記事の移行。docs/OPERATIONS.md）
+//	nuctl apply-enrichment（調査済みの商品情報・画像の反映と、物品・アセットへの登録。dry-run既定）
+//	nuctl suggest-buyer-map（購入者名とメンバーの対応の候補。読み取りだけ）
 //	nuctl init-fiscal-year（年度と予算枠の作成。docs/ACCOUNTING.md）
 //	nuctl import-expense-sheet（既存の支出管理シートの取り込み。docs/design/phase3-accounting.md §15）
 //
@@ -34,6 +36,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	}
 	if len(args) > 0 && args[0] == "import-legacy" {
 		return runImportLegacy(ctx, args[1:], getenv, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "apply-enrichment" {
+		return runApplyEnrichment(ctx, args[1:], getenv, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "suggest-buyer-map" {
+		return runSuggestBuyerMap(ctx, args[1:], getenv, stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "init-fiscal-year" {
 		return runInitFiscalYear(ctx, args[1:], getenv, stdout, stderr)

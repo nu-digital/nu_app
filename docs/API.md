@@ -272,6 +272,9 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 | PATCH | `/expense/requests/{id}` | 申請者本人（下書き・差し戻し中のみ） | 申請内容の編集（金額はサーバーが再計算） |
 | POST | `/expense/requests/{id}/transition` | Member（遷移ごとに申請者本人／Admin。自分の申請の承認・確認・精算は不可） | 申請・承認・差し戻し・却下・購入報告・取り消し・精算 |
 | GET | `/expense/summary` | Admin | 年度の予算集計（予算ダッシュボード） |
+| PATCH | `/expense/years/{id}/transfer-policy` | Admin | 予算振替の上限（％）と基準の変更（大学の解釈が確定したときに変える。監査ログに残る） |
+| PUT | `/expense/requests/{id}/image` | 申請者本人／Admin | 商品画像の保存（`sourceUrl`をサーバーがSSRF対策つきで取得し、既存の画像処理を通したコピーを保存。出典`pageUrl`と利用条件の扱い`note`を記録） |
+| DELETE | `/expense/requests/{id}/image` | 申請者本人／Admin | 商品画像の紐付けを外す |
 | POST | `/expense/requests/{id}/classify` | Admin | 購入品の分類（inventory／digital_asset／expense_only）と、登録の準備（`plan`）を決める。承認時の「物品管理に追加しますか？」 |
 | POST | `/expense/requests/{id}/register-inventory` | Admin | 受領を確認して物品管理に登録（新規作成／既存の物品へ数量を追加。二重登録なし） |
 | POST | `/expense/requests/{id}/register-asset` | Admin | 購入申請からデジタルアセットとして登録（二重登録なし） |
@@ -308,3 +311,5 @@ Markdownは許可リスト方式でサニタイズする。生のiframe/script/v
 - 予算振替: `POST /expense/years/{id}/transfers` `{fromCategoryId,toCategoryId,amountYen,reason,confirmOverLimit?}` → 201 `{id,amountYen,overLimit,limitYen,transferredOutYen,fromBudgetYen,toBudgetYen}`。**上限（暫定）: 振替元がその年度に渡した合計が、振替元の当初予算の`transferLimitPct`％（既定30）以内**。超える場合は422 `TRANSFER_LIMIT`（計算の内訳つき）。制度上問題ないと確認した管理者が`confirmOverLimit:true`を付けたときだけ実施し、履歴に`overLimitConfirmed`で残る。振替元の予算枠を超える金額は422 `INSUFFICIENT_BUDGET`。予算枠の合計は変わらない。振替は削除できない（追記のみ）。年度の予算枠を`PUT .../budget`で再設定すると、当初予算が更新され、現在の予算枠は「当初予算＋振替の受け取り−渡し」で再計算される。
 - `GET /expense/summary`の追加項目: `byStatus{submittedYen,approvedYen,purchasedYen,settledYen}`（申請中・承認済み・購入済み（未精算）・精算済み。二重計上なし）、`categories[{id,name,initialYen,budgetYen,purchasedYen,scheduledYen,unapprovedYen,remainingYen,afterScheduledYen,usedRate}]`（予算枠のないカテゴリの支出も「予算外」として出る）、`monthly[{month,amountYen,count}]`（購入済み以降の実額。購入日のJST月）、`transfers`（予算振替の履歴）、`recent`（最近の申請10件）、`transferLimitPct`。
 - 紙の領収書: 申請者は購入報告後に`POST .../paper-receipt`で「紙で提出する」と申告できる（画面の案内:「紙の領収書は管理者に直接お渡しください。」）。管理者が原本を受領したら`POST .../paper-receipt/received`（自分の申請は403）。受領すると申請は確認待ち（`receipt_submitted`）になり、`receipts/decision`で確認（`verified`）・不備の差し戻し（`rejected`＝紙は再提出待ちに戻る）。申請の`paperReceipt`は`""`/`promised`/`received`。**領収書が未提出（電子のDrive保存も紙の受領もない）のまま精算にはできない**（精算は確認済みからだけ）。
+- 商品画像: 申請の`imageMediaId`（保存したコピー。`/media/{id}`で表示）・`imageSourceUrl`（出典のページ）・`imageNote`（利用条件の扱い）。**元のサイトに直接つながず、サーバーが取得して保存する**（画像のURLが内部アドレスなら422）。申請者・管理者が後から差し替え・削除できる。画像の保存先（`MEDIA_DIR`）が未設定なら503。デジタルアセットにも`image*`・`enrichment_status`（identified=確認済み／provisional=暫定）がある。
+- 予算振替の上限の設定: `PATCH /expense/years/{id}/transfer-policy` `{pct, basis}`。`basis`は`initial_outflow`（既定。渡した合計 ≤ 当初予算の○％）・`current_outflow`（渡した合計 ≤ 現在の予算枠の○％）・`per_transfer`（1回 ≤ 当初予算の○％）。`GET /expense/summary`の`transferLimitPct`・`transferLimitBasis`で確認。

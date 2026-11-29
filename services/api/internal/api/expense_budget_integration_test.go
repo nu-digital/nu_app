@@ -255,3 +255,51 @@ func TestPaperReceiptRejectedGoesBack(t *testing.T) {
 		t.Errorf("差し戻し後: %s %s", st, paper)
 	}
 }
+
+// 予算振替の上限の基準は設定で変えられる（大学の解釈が確定するまでの暫定）。
+func TestTransferPolicyIsConfigurable(t *testing.T) {
+	e, alice, _, root, year, _, _ := exSetup(t)
+	ids := setBudget2026(t, e, root, year)
+	patch := func(a actor, body string) int {
+		return e.as(a, "PATCH", "/expense/years/"+year+"/transfer-policy", body).Code
+	}
+	if patch(alice, `{"pct":50,"basis":"initial_outflow"}`) != 403 {
+		t.Error("メンバーが変更できた")
+	}
+	if patch(root, `{"pct":101,"basis":"initial_outflow"}`) != 422 || patch(root, `{"pct":30,"basis":"x"}`) != 422 {
+		t.Error("不正な設定を受け付けた")
+	}
+	// 既定（当初予算の30%の累計）: 印刷費115,000 → 34,500。35,000は超過
+	if code, _ := transfer(e, root, year, ids["印刷費"], ids["交通費"], 35000, "x", false); code != 422 {
+		t.Errorf("既定の上限: %d", code)
+	}
+	// 1回あたり（累計を見ない）にすると、34,500を2回まで移せる
+	if patch(root, `{"pct":30,"basis":"per_transfer"}`) != 200 {
+		t.Fatal("基準の変更")
+	}
+	for i := 0; i < 2; i++ {
+		if code, out := transfer(e, root, year, ids["印刷費"], ids["交通費"], 30000, "1回ごとの基準", false); code != 201 || out["overLimit"] != false {
+			t.Errorf("1回ごと %d: %d %v", i, code, out)
+		}
+	}
+	// 現在の予算枠の50%（振替後の枠 55,000 の50% = 27,500）
+	if patch(root, `{"pct":50,"basis":"current_outflow"}`) != 200 {
+		t.Fatal("基準の変更2")
+	}
+	if code, _ := transfer(e, root, year, ids["印刷費"], ids["交通費"], 28000, "x", false); code != 422 {
+		t.Errorf("現在の枠の50%%を超える: %d", code)
+	}
+	var sum struct {
+		TransferLimitPct   int
+		TransferLimitBasis string
+	}
+	decode(t, e.as(root, "GET", "/expense/summary", ""), &sum)
+	if sum.TransferLimitPct != 50 || sum.TransferLimitBasis != "current_outflow" {
+		t.Errorf("設定が見えない: %+v", sum)
+	}
+	var n int
+	_ = e.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_logs WHERE action='expense.transfer_policy_changed'`).Scan(&n)
+	if n != 2 {
+		t.Errorf("監査ログ: %d", n)
+	}
+}

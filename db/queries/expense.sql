@@ -203,3 +203,21 @@ WHERE id = $1 AND status = 'purchased' RETURNING *;
 
 -- name: RejectPaperReceipt :exec
 UPDATE expense_requests SET paper_receipt = 'promised', paper_received_by = NULL, paper_received_at = NULL WHERE id = $1;
+
+-- name: SetRequestImage :one
+UPDATE expense_requests SET image_media_id = $2, image_source_url = $3, image_note = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: SetRequestEnrichment :one
+UPDATE expense_requests SET url = $2, enrichment_status = $3, classification = $4, version = version + 1, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: SetAssetImage :exec
+UPDATE digital_assets SET image_media_id = $2, image_source_url = $3, image_note = $4, enrichment_status = $5, updated_at = now() WHERE id = $1;
+
+-- name: ListLegacyRequestsByTitle :many
+SELECT * FROM expense_requests WHERE legacy_row_key IS NOT NULL AND title = $1 ORDER BY created_at, seq;
+
+-- name: ListInventoryCategoriesByName :one
+SELECT * FROM inventory_categories WHERE name = $1;
+
+-- name: UpdateTransferPolicy :one
+UPDATE fiscal_years SET transfer_limit_pct = $2, transfer_limit_basis = $3 WHERE id = $1 RETURNING *;

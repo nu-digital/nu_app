@@ -92,11 +92,19 @@ func (s *server) createBudgetTransfer(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		limit := src.InitialYen * int64(fy.TransferLimitPct) / 100
-		over := outBefore+in.AmountYen > limit
+		// 上限の基準・数え方は年度の設定（大学の解釈が確定するまでの暫定。既定: 渡した合計 ≤ 当初予算の○％）
+		base, used := src.InitialYen, outBefore+in.AmountYen
+		switch fy.TransferLimitBasis {
+		case "current_outflow":
+			base = src.AmountYen
+		case "per_transfer":
+			used = in.AmountYen
+		}
+		limit := base * int64(fy.TransferLimitPct) / 100
+		over := used > limit
 		if over && !in.ConfirmOverLimit {
-			return &errTx{http.StatusUnprocessableEntity, "TRANSFER_LIMIT", fmt.Sprintf("振替の上限（当初予算%s円の%d%%＝%s円）を超えます。これまでに渡した額 %s円・今回 %s円。制度上問題ないことを確認した場合だけ、確認のチェックを付けて実行してください",
-				yenStr(src.InitialYen), fy.TransferLimitPct, yenStr(limit), yenStr(outBefore), yenStr(in.AmountYen))}
+			return &errTx{http.StatusUnprocessableEntity, "TRANSFER_LIMIT", fmt.Sprintf("振替の上限（%s%s円の%d%%＝%s円）を超えます。これまでに渡した額 %s円・今回 %s円。制度上問題ないことを確認した場合だけ、確認のチェックを付けて実行してください",
+				map[string]string{"initial_outflow": "当初予算", "current_outflow": "現在の予算枠", "per_transfer": "1回あたり・当初予算"}[fy.TransferLimitBasis], yenStr(base), fy.TransferLimitPct, yenStr(limit), yenStr(outBefore), yenStr(in.AmountYen))}
 		}
 		if err := q.AddToAllocation(r.Context(), store.AddToAllocationParams{FiscalYearID: year, CategoryID: from, AmountYen: -in.AmountYen}); err != nil {
 			return err
@@ -182,6 +190,7 @@ func (s *server) addBudgetViews(ctx context.Context, q *store.Queries, year pgty
 	res["byStatus"] = map[string]int64{"submittedYen": submitted, "approvedYen": approved, "purchasedYen": purchased, "settledYen": settled}
 	fy, _ := q.GetFiscalYear(ctx, year)
 	res["transferLimitPct"] = fy.TransferLimitPct
+	res["transferLimitBasis"] = fy.TransferLimitBasis
 	// カテゴリ別: 当初予算・現在の予算枠・使用額（購入済み以降）・購入予定・残額
 	allocs, _ := q.ListAllocations(ctx, year)
 	byCat := map[string]expense.Breakdown{}
@@ -342,3 +351,43 @@ func (s *server) receivePaperReceipt(w http.ResponseWriter, r *http.Request) {
 }
 
 var _ = time.Now
+
+// setTransferPolicy は PATCH /expense/years/{id}/transfer-policy（Admin）。予算振替の上限（％）と基準を変更する（大学の解釈が確定したら、ここで変える）。変更は監査ログに残る。
+func (s *server) setTransferPolicy(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.authorize(w, r, "expense.years.transfer_policy", authz.Resource{})
+	if !ok {
+		return
+	}
+	id, ok := parseItemID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Pct   int    `json:"pct"`
+		Basis string `json:"basis"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if in.Pct < 0 || in.Pct > 100 || (in.Basis != "initial_outflow" && in.Basis != "current_outflow" && in.Basis != "per_transfer") {
+		s.writeTxErr(w, r, invalid("上限（0〜100%）と基準（initial_outflow・current_outflow・per_transfer）を指定してください"))
+		return
+	}
+	var out store.FiscalYear
+	err := s.inTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
+		var err error
+		out, err = q.UpdateTransferPolicy(r.Context(), store.UpdateTransferPolicyParams{ID: id, TransferLimitPct: int32(in.Pct), TransferLimitBasis: in.Basis})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &errTx{http.StatusNotFound, "NOT_FOUND", "見つかりません"}
+		}
+		if err != nil {
+			return err
+		}
+		return s.requestAudit(r.Context(), q, a.Identity.UserID, id, "expense.transfer_policy_changed", map[string]any{"pct": in.Pct, "basis": in.Basis})
+	})
+	if err != nil {
+		s.writeTxErr(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"transferLimitPct": out.TransferLimitPct, "transferLimitBasis": out.TransferLimitBasis})
+}
