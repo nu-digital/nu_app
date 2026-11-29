@@ -521,7 +521,7 @@ export async function runAdminUiE2E(o) {
 
       // 総数2の物品: Aが1個借りると、Bの画面には残り1個と貸出者が出る
       await pa.goto(`${adminUrl}/inventory/${pi.json.id}`);
-      await pa.getByRole('button', { name: '借りる', exact: true }).click();
+      await pa.getByRole('button', { name: /個借りる$/ }).click();
       await pa.locator('.ui-toast.success').filter({ hasText: '1個借りました' }).waitFor();
       await pb.goto(`${adminUrl}/inventory/${pi.json.id}`);
       await pb.locator('.stock').waitFor();
@@ -546,7 +546,7 @@ export async function runAdminUiE2E(o) {
 
       // 返却は詳細画面からもできる（別の画面へ移動しない）。返却場所が保管場所になる
       await pa.goto(`${adminUrl}/inventory/${pi.json.id}`);
-      await pa.getByRole('button', { name: '借りる', exact: true }).click();
+      await pa.getByRole('button', { name: /個借りる$/ }).click();
       await pa.locator('.ui-toast.success').filter({ hasText: '1個借りました' }).waitFor();
       await pa.locator('.my-loans').getByRole('button', { name: '返す', exact: true }).click();
       await pa.getByRole('dialog').getByLabel('返却場所').fill(`棚Z(${label})`);
