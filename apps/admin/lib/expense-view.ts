@@ -23,7 +23,7 @@ export type RequestDetail = { request: ExpenseRequest; history: HistoryEntry[]; 
 export type PersonRefLite = { userId: string; displayName: string; avatarMediaId: string; linked: boolean };
 
 export type Rule = { id: string; name: string; description: string; kind: "confirm" | "ai_hint" | "info"; keywords: string[]; active?: boolean };
-export type Project = { id: string; name: string; kind: "work" | "event" | "other"; status: "planning" | "active" | "done" };
+export type Project = { id: string; name: string; kind: "work" | "event" | "other"; status: "planning" | "active" | "done"; /** 紐付いた記事・作品のID（無ければ空） */ contentId?: string };
 export type Meta = { years: { id: string; label: string; startsOn: string; endsOn: string }[]; categories: { id: string; name: string }[]; rules: Rule[]; projects: Project[] };
 
 export type RequestInput = {

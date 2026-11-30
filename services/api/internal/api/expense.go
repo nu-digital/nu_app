@@ -260,7 +260,7 @@ func (s *server) expenseMeta(w http.ResponseWriter, r *http.Request) {
 	}
 	ps := []map[string]any{}
 	for _, p := range projs {
-		ps = append(ps, map[string]any{"id": p.ID.String(), "name": p.Name, "kind": p.Kind, "status": p.Status})
+		ps = append(ps, map[string]any{"id": p.ID.String(), "name": p.Name, "kind": p.Kind, "status": p.Status, "contentId": uuidStr(p.ContentID)})
 	}
 	out["years"], out["categories"], out["rules"], out["projects"] = ys, cs, rs, ps
 	_ = ymeta{}
