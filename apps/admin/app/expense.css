@@ -1,5 +1,5 @@
 /* ---- 会計（購入申請・予算）。色・余白は globals.css のトークンを使う ---- */
-.expense-nav { gap: var(--space-2); }
+.expense-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-2); margin-bottom: var(--space-4); }
 .expense-nav-link { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--space-4); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: 14px; font-weight: 700; text-decoration: none; }
 .expense-nav-link:hover { background: var(--color-surface-hover); }
 .expense-nav-link[aria-current="page"] { background: var(--color-brand); color: #fff; }

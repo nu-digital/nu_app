@@ -1,4 +1,5 @@
 "use client";
+import { displayNote } from "@/lib/display-note";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -69,7 +70,7 @@ function Detail({ admin }: { admin: boolean }) {
               <Money label="金額" value={a.priceYen != null ? yen(a.priceYen) : "—"} />
               <Money label="購入日" value={a.purchasedOn ?? "—"} />
               <Money label="契約期限" value={a.expiresOn ?? "期限なし"} note={a.autoRenew == null ? undefined : a.autoRenew ? "自動更新あり" : "自動更新なし"} />
-              {a.note && <div className="money"><dt>備考</dt><dd className="pre">{a.note}</dd></div>}
+              {displayNote(a.note) && <div className="money"><dt>備考</dt><dd className="pre">{displayNote(a.note)}</dd></div>}
               {a.requestId && <div className="money"><dt>関連する申請</dt><dd><Link href={`/expense/requests/${a.requestId}`}>購入申請を開く</Link></dd></div>}
             </dl>
             <p className="hint">ライセンスキー・パスワードは保存していません。アセットのファイル自体の配布でもありません。</p>

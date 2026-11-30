@@ -82,7 +82,7 @@ function Profile({ loginId }: { loginId: string }) {
   return (
     <main className="page">
       <h1>アカウント設定</h1>
-      <p className="lead">現在の設定を確認して、変えたい項目だけ「変更」から編集できます。初期設定では、表示名とアイコン以外はすべて非公開です。</p>
+      <p className="lead">初期設定では、表示名とアイコン以外は非公開です。</p>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="settings-tabs"><SegmentedControl label="設定の種類" value={tab} onChange={setTab} options={[{ value: "profile", label: "プロフィール" }, { value: "visibility", label: "公開設定" }, { value: "private", label: "個人情報" }, { value: "account", label: "アカウント" }]} /></div>
 
@@ -179,7 +179,7 @@ function Profile({ loginId }: { loginId: string }) {
           </section>
           <section className="panel" aria-labelledby="works-title"><h2 id="works-title">制作実績</h2>
             {p.works.length === 0 ? (
-              <p className="hint">公開された作品で、制作メンバーとして登録されたものがここに出ます。まだありません。</p>
+              <p className="hint">公開された制作実績はまだありません。</p>
             ) : (
               <ul className="plain" data-testid="works">
                 {p.works.map((w) => (<li key={`${w.section}/${w.slug}`}><strong>{w.title}</strong> <span className="user-id">{w.roles.join("・")}</span></li>))}

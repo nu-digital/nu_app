@@ -39,10 +39,8 @@ function MyRequests({ admin }: { admin: boolean }) {
     <main className="page wide">
       <div className="page-head">
         <h1>購入申請</h1>
-        <Button fullWidth={false} href="/expense/new">新しく申請する</Button>
       </div>
       <ExpenseNav admin={admin} />
-      <p className="lead">団体のお金を使う前に、ここで申請します。承認されてから購入し、領収書を提出すると精算されます。</p>
       {error && <Notice kind="error">{error}</Notice>}
       {items === null ? (
         <Loading />
