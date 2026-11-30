@@ -1,4 +1,5 @@
 "use client";
+import { displayNote } from "@/lib/display-note";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -120,7 +121,7 @@ function Detail() {
           <h1>{it.name}</h1>
           <ItemStatusBadges item={it} />
           <p className="location-line"><span className="label">保管場所</span> <strong data-testid="item-location">{it.location || "未設定"}</strong></p>
-          {it.description && <p className="bio">{it.description}</p>}
+          {displayNote(it.description) && <p className="bio">{displayNote(it.description)}</p>}
           {(it.buyer || it.manager) && (
             <div className="item-people" data-testid="item-people">
               {it.buyer && <PersonChip name={it.buyer.displayName} mediaId={it.buyer.avatarMediaId} linked={it.buyer.linked} role="購入" />}
