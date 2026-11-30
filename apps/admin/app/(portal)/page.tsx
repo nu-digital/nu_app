@@ -1,6 +1,5 @@
 "use client";
 
-import { m } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { useMe } from "@/components/PortalShell";
@@ -11,7 +10,6 @@ import Badge from "@/components/ui/Badge";
 import { listContents, listItems, listPublicContents, type ContentListItem, type Item } from "@/lib/api";
 import { FEATURES, SHORTCUTS } from "@/lib/features";
 import { heroSlides, imageOf, publicHref, publicSiteBase, recentOf, type PublicItem } from "@/lib/home";
-import { duration, ease } from "@/lib/motion";
 
 /** 自分の状況: 借りている物品と、書きかけの下書き（取りこぼしを防ぐ）。取得できなければ何も出さない。 */
 function MySummary() {
@@ -31,7 +29,7 @@ function MySummary() {
         {items && items.length > 0 && (
           <div className="my-box"><h3><FeatureIcon name="24/Archive" size={16} /> 借りている物品</h3>
             <ul>{items.slice(0, 5).map((it) => (<li key={it.id}><Link href={`/inventory/${it.id}`}>{it.name}</Link> <Badge tone="info">{it.borrowedByMe}個</Badge></li>))}</ul>
-            <p className="hint">返却は、物品の詳細画面から登録できます。</p>
+
           </div>
         )}
         {drafts && drafts.length > 0 && (
@@ -51,7 +49,7 @@ function Recent({ title, items, base, more }: { title: string; items: PublicItem
     <section className="recent" aria-label={title}>
       <div className="recent-head"><h2>{title}</h2><Link href={more}>すべて見る →</Link></div>
       <ul className="recent-grid">
-        {items.map((it, k) => {
+        {items.map((it) => {
           const img = imageOf(it), href = publicHref(it, base);
           const body = (
             <>
@@ -65,9 +63,9 @@ function Recent({ title, items, base, more }: { title: string; items: PublicItem
             </>
           );
           return (
-            <m.li key={`${it.section}/${it.slug}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out, delay: k * 0.05 }}>
+            <li key={`${it.section}/${it.slug}`}>
               {href ? <a className="recent-card" href={href} target="_blank" rel="noopener noreferrer">{body}</a> : <Link className="recent-card" href={more}>{body}</Link>}
-            </m.li>
+            </li>
           );
         })}
       </ul>
@@ -106,13 +104,13 @@ export default function Launcher() {
         <section aria-labelledby="apps-title">
           <h2 id="apps-title" className="visually-hidden">機能</h2>
           <ul className="tiles">
-            {FEATURES.map((f, k) => (
-              <m.li key={f.key} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duration.base, ease: ease.out, delay: k * 0.04 }}>
+            {FEATURES.map((f) => (
+              <li key={f.key}>
                 <Link className={`tile tone-${f.tone}`} href={f.href}>
                   <span className="tile-icon"><FeatureIcon name={f.icon} size={32} /></span>
-                  <span className="tile-text"><strong>{f.title}</strong><span>{f.description}</span></span>
+                  <span className="tile-text"><strong>{f.title}</strong></span>
                 </Link>
-              </m.li>
+              </li>
             ))}
           </ul>
         </section>

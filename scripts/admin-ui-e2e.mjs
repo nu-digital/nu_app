@@ -95,6 +95,14 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] ボタン・リンクの高さが44px以上`, small === 0, `44px未満=${small}`);
       await shot('launcher');
 
+      await page.locator('.tiles').getByRole('link', { name: '物品', exact: true }).click();
+      await page.waitForURL('**/inventory');
+      const header = await page.locator('.app-header').elementHandle();
+      await page.getByRole('navigation', { name: 'アプリ' }).getByRole('link', { name: '記事・作品' }).click();
+      await page.waitForURL('**/contents');
+      check(`[${label}] 機能を切り替えても同じヘッダーで操作を続けられる`, await header.evaluate(el => el.isConnected));
+      await header.dispose();
+
       // 会計: 購入申請の画面が開け（年度が無い環境ではAPIの案内が出る）、管理者向けの画面はメンバーに案内を出す。横溢れなし
       await page.goto(adminUrl + '/expense');
       await page.getByRole('heading', { name: '購入申請', level: 1 }).waitFor();
