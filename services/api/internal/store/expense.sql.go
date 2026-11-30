@@ -1432,11 +1432,19 @@ func (q *Queries) ListBuyerAliases(ctx context.Context) ([]ListBuyerAliasesRow, 
 }
 
 const listDigitalAssets = `-- name: ListDigitalAssets :many
-SELECT a.id, a.name, a.kind, a.vendor, a.url, a.license_type, a.seats, a.purchased_on, a.price_yen, a.expires_on, a.auto_renew, a.purchased_by, a.request_id, a.note, a.created_by, a.created_at, a.updated_at, a.image_media_id, a.image_source_url, a.image_note, a.enrichment_status, a.usage_scope, a.scope_project_id, a.manager_id, a.legacy_buyer_name, COALESCE(p.display_name, '') AS purchaser_name, p.avatar_media_id AS purchaser_avatar,
+SELECT a.id, a.name, a.kind, a.vendor, a.url, a.license_type, a.seats, a.purchased_on, a.price_yen, a.expires_on, a.auto_renew, a.purchased_by, a.request_id, a.note, a.created_by, a.created_at, a.updated_at, a.image_media_id, a.image_source_url, a.image_note, a.enrichment_status, a.usage_scope, a.scope_project_id, a.manager_id, a.legacy_buyer_name,
+       (CASE WHEN a.request_id IS NOT NULL THEN rq.requester_id ELSE a.purchased_by END)::uuid AS eff_buyer,
+       COALESCE((CASE WHEN a.request_id IS NOT NULL THEN rq.legacy_buyer_name ELSE a.legacy_buyer_name END), '')::text AS eff_legacy,
+       (CASE WHEN a.request_id IS NOT NULL THEN rq.manager_id ELSE a.manager_id END)::uuid AS eff_manager,
+       COALESCE(p.display_name, '') AS purchaser_name, p.avatar_media_id AS purchaser_avatar,
        COALESCE(mp.display_name, '') AS manager_name, mp.avatar_media_id AS manager_avatar,
        COALESCE(sp.name, '') AS scope_project_name,
        (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
-FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by LEFT JOIN profiles mp ON mp.user_id = a.manager_id LEFT JOIN projects sp ON sp.id = a.scope_project_id ORDER BY a.name
+FROM digital_assets a
+LEFT JOIN expense_requests rq ON rq.id = a.request_id
+LEFT JOIN profiles p ON p.user_id = (CASE WHEN a.request_id IS NOT NULL THEN rq.requester_id ELSE a.purchased_by END)
+LEFT JOIN profiles mp ON mp.user_id = (CASE WHEN a.request_id IS NOT NULL THEN rq.manager_id ELSE a.manager_id END)
+LEFT JOIN projects sp ON sp.id = a.scope_project_id ORDER BY a.name
 `
 
 type ListDigitalAssetsRow struct {
@@ -1465,6 +1473,9 @@ type ListDigitalAssetsRow struct {
 	ScopeProjectID   pgtype.UUID
 	ManagerID        pgtype.UUID
 	LegacyBuyerName  pgtype.Text
+	EffBuyer         pgtype.UUID
+	EffLegacy        string
+	EffManager       pgtype.UUID
 	PurchaserName    string
 	PurchaserAvatar  pgtype.UUID
 	ManagerName      string
@@ -1473,6 +1484,7 @@ type ListDigitalAssetsRow struct {
 	UserCount        int32
 }
 
+// 購入者・管理担当者は、購入申請に紐付いたアセットでは**申請を正**とする（取り込み・紐付けの変更が、アセットにも自動で反映される）。
 func (q *Queries) ListDigitalAssets(ctx context.Context) ([]ListDigitalAssetsRow, error) {
 	rows, err := q.db.Query(ctx, listDigitalAssets)
 	if err != nil {
@@ -1508,6 +1520,9 @@ func (q *Queries) ListDigitalAssets(ctx context.Context) ([]ListDigitalAssetsRow
 			&i.ScopeProjectID,
 			&i.ManagerID,
 			&i.LegacyBuyerName,
+			&i.EffBuyer,
+			&i.EffLegacy,
+			&i.EffManager,
 			&i.PurchaserName,
 			&i.PurchaserAvatar,
 			&i.ManagerName,

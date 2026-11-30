@@ -177,3 +177,63 @@ func (e *env) patch(a actor, path, body string) (int, map[string]any) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
 }
+
+// 台帳から取り込んだ（購入者が未紐付けの）申請に紐付くアセットでも、購入者（台帳の表記）が表示され、
+// 管理画面で紐付けると、アセット側にも自動で反映される（申請を正とする）。
+func TestAssetBuyerFollowsLegacyRequest(t *testing.T) {
+	e, _, bob, root, yearID, _, _ := exSetup(t)
+	ctx := context.Background()
+	var reqID, assetID string
+	if err := e.pool.QueryRow(ctx, `INSERT INTO expense_requests (fiscal_year_id, requester_id, status, title, quantity, unit_price_yen, planned_total_yen, actual_total_yen, legacy_row_key, legacy_buyer_name)
+	  VALUES ($1, NULL, 'settled', 'Toon Shader', 1, 3000, 3000, 3000, 'row-1', 'シート上の山田') RETURNING id::text`, yearID).Scan(&reqID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `INSERT INTO digital_assets (name, kind, license_type, request_id, created_by) SELECT 'Toon Shader','asset','unknown',$1::uuid,id FROM users WHERE login_id='root' RETURNING id::text`, reqID).Scan(&assetID); err != nil {
+		t.Fatal(err)
+	}
+	type view struct {
+		Buyer *struct {
+			DisplayName string
+			Linked      bool
+		}
+		Purchaser string
+	}
+	find := func(path string) view {
+		rec := e.as(bob, "GET", path, "")
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d", path, rec.Code)
+		}
+		if path == "/assets" {
+			var l struct {
+				Items []struct {
+					ID string
+					view
+				}
+			}
+			decode(t, rec, &l)
+			for _, it := range l.Items {
+				if it.ID == assetID {
+					return it.view
+				}
+			}
+			t.Fatal("一覧にアセットが無い")
+		}
+		var v view
+		decode(t, rec, &v)
+		return v
+	}
+	for _, p := range []string{"/assets", "/assets/" + assetID} {
+		if v := find(p); v.Buyer == nil || v.Buyer.DisplayName != "シート上の山田" || v.Buyer.Linked || v.Purchaser != "シート上の山田" {
+			t.Errorf("%s: 未紐付けの購入者が出ない: %+v", p, v)
+		}
+	}
+	// 管理画面で購入者名をメンバーに紐付けると、アセットの購入者もそのメンバー（アイコン・名前）になる
+	if c, o := e.post(root, "/expense/legacy-buyers/link", fmt.Sprintf(`{"name":"シート上の山田","userId":"%s"}`, e.userID("alice").String())); c != 200 {
+		t.Fatalf("紐付け: %d %v", c, o)
+	}
+	for _, p := range []string{"/assets", "/assets/" + assetID} {
+		if v := find(p); v.Buyer == nil || !v.Buyer.Linked || v.Buyer.DisplayName == "シート上の山田" || v.Purchaser == "シート上の山田" {
+			t.Errorf("%s: 紐付け後に反映されない: %+v", p, v)
+		}
+	}
+}
