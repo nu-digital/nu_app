@@ -23,6 +23,7 @@ import {
   conflictRevision, deleteContent, describe, getContent, publishContent, saveRevision, unpublishContent, uploadMedia,
   type ContentDetail, type ContentRevision, type MediaInfo,
 } from "@/lib/api";
+import { getMeta } from "@/lib/expense";
 import { inputFromDate, labelFromDate, originalLabelNote, resolveDate } from "@/lib/content-date";
 import { hasPlaceholder } from "@/lib/markdown-insert.mjs";
 import { previewUrlTransform } from "@/lib/markdown-preview.mjs";
@@ -59,6 +60,7 @@ function Editor() {
   const [form, setForm] = useState<Form | null>(null);
   const [baseRevision, setBaseRevision] = useState(0);
   const [msg, setMsg] = useState<Msg>(null);
+  const [project, setProject] = useState<{ id: string; name: string } | null>(null);
   const [conflict, setConflict] = useState<ContentRevision | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"edit" | "preview">("edit");
@@ -77,6 +79,13 @@ function Editor() {
   const fileRef = useRef<HTMLInputElement>(null);
   const coverFileRef = useRef<HTMLInputElement>(null);
   const syncing = useRef(false);
+
+  // この記事・作品に紐付いた作品・イベント（あれば導線を出す。取得できなくても編集には影響しない）
+  useEffect(() => {
+    let alive = true;
+    getMeta().then((m) => { if (alive) { const p = m.projects.find((x) => x.contentId === id); setProject(p ? { id: p.id, name: p.name } : null); } }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -311,6 +320,8 @@ function Editor() {
         </section>
       )}
       {!doc.canPublish && <p className="hint editor-note">公開できるのは編集者（Editor）以上です。{published === null ? "公開してほしいときは、編集者に頼んでください。" : "編集は下書きとして保存され、編集者が公開し直すまで公式サイトは変わりません。"}</p>}
+
+      {project && <p className="hint editor-note" data-testid="editor-project">作品・イベント「<Link href={`/projects/${project.id}`}>{project.name}</Link>」に紐付いています（購入品・アセット・支出はそちらで確認できます。公式サイトには出ません）。</p>}
 
       {/* ---- 上: メタ情報（タイトル・カバー・日付・メンバー・要約）---- */}
       <section className={`editor-meta${metaOpen ? "" : " closed"}`} aria-label="記事の情報">

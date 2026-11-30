@@ -39,8 +39,8 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
   const years = [{ id: "fy-2026", label: "2026年度", startsOn: "2026-04-01", endsOn: "2027-03-31", budgetYen: 900000 }];
   const categories = ["物品", "印刷", "通信費", "交通費", "アセット・ソフトウェア", "その他"].map((name, i) => ({ id: `ec-${i + 1}`, name }));
   const alloc: Record<string, Record<string, number>> = { "fy-2026": { "ec-1": 500000, "ec-2": 100000, "ec-4": 150000 } };
-  const projects: { id: string; name: string; kind: string; status: string }[] = [
-    { id: "pj-1", name: "秋の展示『光の庭』", kind: "event", status: "active" }, { id: "pj-2", name: "短編アニメ制作（架空）", kind: "work", status: "active" },
+  const projects: { id: string; name: string; kind: string; status: string; contentId?: string }[] = [
+    { id: "pj-1", name: "秋の展示『光の庭』", kind: "event", status: "active" }, { id: "pj-2", name: "短編アニメ制作（架空）", kind: "work", status: "active", contentId: "c-2" },
   ];
   const rules: { id: string; name: string; description: string; kind: string; keywords: string[]; active: boolean }[] = [
     { id: "er-1", name: "領収書が発行されないもの", description: "領収書が発行されない支出は認められない。購入前に領収書が発行されることを確認する", kind: "confirm", keywords: [], active: true },
@@ -209,9 +209,9 @@ export function createExpenseMock(now: string, db: { items: Record<string, unkno
       const purchasedYen = reqs.filter(actual).reduce((a, r) => a + amt(r), 0);
       const settledYen = reqs.filter((r) => r.status === "settled").reduce((a, r) => a + amt(r), 0);
       return { status: 200, json: {
-        id: pj.id, name: pj.name, kind: pj.kind, status: pj.status, note: "", contentId: pj.id === "pj-2" ? "c-draft" : "", startsOn: null, endsOn: null, canSeeSpending: involved,
+        id: pj.id, name: pj.name, kind: pj.kind, status: pj.status, note: "", contentId: pj.id === "pj-2" ? "c-2" : "", startsOn: null, endsOn: null, canSeeSpending: involved,
         createdBy: { userId: "u-admin", displayName: nameOf("u-admin"), avatarMediaId: "", linked: true },
-        ...(pj.id === "pj-2" ? { content: { id: "c-draft", title: pj.name, type: "project", section: "project", isPublished: false, hasUnpublishedChanges: false } } : {}),
+        ...(pj.id === "pj-2" ? { content: { id: "c-2", title: pj.name, type: "project", section: "project", isPublished: false, hasUnpublishedChanges: false } } : {}),
         members: [{ userId: "u-admin", displayName: nameOf("u-admin"), avatarMediaId: "", role: "この作品・イベントを登録" }, { userId: "u-editor", displayName: nameOf("u-editor"), avatarMediaId: "", role: "共同編集者" }],
         assets: pj.id === "pj-2" ? [{ id: "as-1", name: "動画編集ソフト 年間ライセンス（架空）", vendor: "架空ソフト社", url: "", usageScope: "seat_limited", userCount: 1 }] : [],
         items: [],
