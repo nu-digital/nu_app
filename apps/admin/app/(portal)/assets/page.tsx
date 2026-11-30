@@ -83,12 +83,12 @@ function List({ admin }: { admin: boolean }) {
                 <Link className="item-card" href={`/assets/${a.id}`} data-name={a.name}>
                   <div className="thumb">
                     {a.imageMediaId ? <AssetThumb asset={a} /> : <span className="thumb-asset-empty" aria-hidden="true">{Array.from(a.name)[0]}</span>}
-                    <span className="thumb-vendor"><VendorBadge vendor={a.vendor} url={a.url} /></span>
-                    {a.expiresOn && <span className="thumb-expiry"><ExpiryBadge expiresOn={a.expiresOn} /></span>}
                   </div>
                   <div className="item-body">
+                    <p className="asset-card-vendor"><VendorBadge vendor={a.vendor} url={a.url} /></p>
                     <h2>{a.name}</h2>
                     <p className="asset-card-meta">
+                      {a.expiresOn && <ExpiryBadge expiresOn={a.expiresOn} />}
                       <Badge tone={usageScopeTone(scope)} icon={scope === "unconfirmed" ? "?" : false}>{usageScopeLabel(scope)}</Badge>
                       <Badge tone="neutral" icon={false}>{assetKindLabel(a.kind)}</Badge>
                       <Badge tone={a.licenseType === "unknown" ? "warning" : "info"} icon={a.licenseType === "unknown" ? "?" : false}>ライセンス: {licenseLabel(a.licenseType)}</Badge>

@@ -135,11 +135,20 @@ INSERT INTO expense_inventory_links (request_id, item_id, kind, quantity, regist
 SELECT id, name, category FROM inventory_items WHERE archived_at IS NULL;
 
 -- name: ListDigitalAssets :many
-SELECT a.*, COALESCE(p.display_name, '') AS purchaser_name, p.avatar_media_id AS purchaser_avatar,
+-- 購入者・管理担当者は、購入申請に紐付いたアセットでは**申請を正**とする（取り込み・紐付けの変更が、アセットにも自動で反映される）。
+SELECT a.*,
+       (CASE WHEN a.request_id IS NOT NULL THEN rq.requester_id ELSE a.purchased_by END)::uuid AS eff_buyer,
+       COALESCE((CASE WHEN a.request_id IS NOT NULL THEN rq.legacy_buyer_name ELSE a.legacy_buyer_name END), '')::text AS eff_legacy,
+       (CASE WHEN a.request_id IS NOT NULL THEN rq.manager_id ELSE a.manager_id END)::uuid AS eff_manager,
+       COALESCE(p.display_name, '') AS purchaser_name, p.avatar_media_id AS purchaser_avatar,
        COALESCE(mp.display_name, '') AS manager_name, mp.avatar_media_id AS manager_avatar,
        COALESCE(sp.name, '') AS scope_project_name,
        (SELECT count(*) FROM digital_asset_users u WHERE u.asset_id = a.id)::int AS user_count
-FROM digital_assets a LEFT JOIN profiles p ON p.user_id = a.purchased_by LEFT JOIN profiles mp ON mp.user_id = a.manager_id LEFT JOIN projects sp ON sp.id = a.scope_project_id ORDER BY a.name;
+FROM digital_assets a
+LEFT JOIN expense_requests rq ON rq.id = a.request_id
+LEFT JOIN profiles p ON p.user_id = (CASE WHEN a.request_id IS NOT NULL THEN rq.requester_id ELSE a.purchased_by END)
+LEFT JOIN profiles mp ON mp.user_id = (CASE WHEN a.request_id IS NOT NULL THEN rq.manager_id ELSE a.manager_id END)
+LEFT JOIN projects sp ON sp.id = a.scope_project_id ORDER BY a.name;
 
 -- name: ListAllAssetUsers :many
 SELECT u.asset_id, u.user_id, COALESCE(p.display_name, '') AS display_name, p.avatar_media_id, u.project_id, COALESCE(pr.name, '') AS project_name

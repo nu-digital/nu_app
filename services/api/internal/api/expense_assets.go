@@ -496,13 +496,16 @@ func (s *server) listAssets(w http.ResponseWriter, r *http.Request) {
 			UsageScope: x.UsageScope, ScopeProjectID: x.ScopeProjectID, ManagerID: x.ManagerID, LegacyBuyerName: x.LegacyBuyerName}, x.PurchaserName, int(x.UserCount)))
 		v := &items[len(items)-1]
 		v.ScopeProjectName = x.ScopeProjectName
-		if x.PurchasedBy.Valid {
-			v.Buyer = &personRef{UserID: x.PurchasedBy.String(), DisplayName: x.PurchaserName, AvatarMediaID: uuidStr(x.PurchaserAvatar), Linked: true}
-		} else if x.LegacyBuyerName.Valid && x.LegacyBuyerName.String != "" {
-			v.Buyer = &personRef{DisplayName: x.LegacyBuyerName.String}
+		// 購入申請に紐付いたアセットは、申請の購入者を正とする（SQLで eff_* に解決済み）
+		if x.EffBuyer.Valid {
+			v.Buyer = &personRef{UserID: x.EffBuyer.String(), DisplayName: x.PurchaserName, AvatarMediaID: uuidStr(x.PurchaserAvatar), Linked: true}
+			v.Purchaser = x.PurchaserName
+		} else if x.EffLegacy != "" {
+			v.Buyer = &personRef{DisplayName: x.EffLegacy}
+			v.Purchaser = x.EffLegacy
 		}
-		if x.ManagerID.Valid {
-			v.Manager = &personRef{UserID: x.ManagerID.String(), DisplayName: x.ManagerName, AvatarMediaID: uuidStr(x.ManagerAvatar), Linked: true}
+		if x.EffManager.Valid {
+			v.Manager = &personRef{UserID: x.EffManager.String(), DisplayName: x.ManagerName, AvatarMediaID: uuidStr(x.ManagerAvatar), Linked: true}
 		}
 	}
 	// カード用: 利用できるメンバー（先頭6人）と使っている作品・イベント名
@@ -566,8 +569,18 @@ func (s *server) getAsset(w http.ResponseWriter, r *http.Request) {
 		left := int(a.Seats.Int32) - v.UserCount
 		v.SeatsRemaining = &left
 	}
-	v.Buyer = s.buyerRef(r.Context(), a.PurchasedBy, a.LegacyBuyerName.String)
-	v.Manager = s.personByID(r.Context(), a.ManagerID)
+	// 購入申請に紐付いたアセットは、申請の購入者・管理担当者を正とする
+	buyerID, legacy, managerID := a.PurchasedBy, a.LegacyBuyerName, a.ManagerID
+	if a.RequestID.Valid {
+		if rq, err := q.GetExpenseRequest(r.Context(), a.RequestID); err == nil {
+			buyerID, legacy, managerID = rq.RequesterID, rq.LegacyBuyerName, rq.ManagerID
+		}
+	}
+	v.Buyer = s.buyerRef(r.Context(), buyerID, legacy.String)
+	if v.Buyer != nil {
+		v.Purchaser = v.Buyer.DisplayName
+	}
+	v.Manager = s.personByID(r.Context(), managerID)
 	if a.ScopeProjectID.Valid {
 		v.ScopeProjectName, _ = s.projectName(r.Context(), a.ScopeProjectID)
 	}
