@@ -7,8 +7,8 @@ export default function InvitePage() {
     <TokenPasswordForm
       kind="accept-invite"
       title="パスワードを設定する"
-      lead="招待ありがとうございます。ログインに使うパスワードを設定してください。"
-      done="パスワードを設定しました。ログイン画面からログインしてください。"
+      lead="nu_digital ポータルへの初回登録です。"
+      done="パスワードを設定しました。ポータルにログインできます。"
     />
   );
 }

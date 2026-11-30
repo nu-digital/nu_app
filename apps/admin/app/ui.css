@@ -433,10 +433,6 @@ a.hero-caption { color: #fff; text-decoration: none; }
 a.shortcut { color: var(--color-brand); }
 .hero-controls .charcoal-icon-button, .hero-controls .charcoal-icon-button:hover { color: #fff; }
 
-/* 画面遷移: メイン部分だけを短くフェードイン（ヘッダーは (portal)/layout.tsx で維持される） */
-.route-fade { animation: route-fade-in var(--motion-base, .2s) var(--ease-out, ease-out) both; }
-@keyframes route-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .route-fade { animation: none; } }
 
 /* 物品の一覧: スマホは3列（写真が主役。文字は小さめにして収める） */
 @media (max-width: 640px) {
