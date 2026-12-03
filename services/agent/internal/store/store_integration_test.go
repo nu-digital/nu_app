@@ -870,6 +870,8 @@ func TestReflectionStatsAndStaleKnowledge(t *testing.T) {
 	got, err := s.StaleKnowledge(ctx, now, 5)
 	if err != nil || len(got) != 1 || got[0].Subject != "展示ポスター" {
 		t.Fatalf("止まっているのは展示ポスターだけ: %+v %v", got, err)
+	}
+}
 
 // 本人についてのノートの一覧（/nul memory）: 他人のノート・一般のメモは含まれず、未通知のリマインダーの件数が返る。
 func TestListUserNotes(t *testing.T) {
