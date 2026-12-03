@@ -13,7 +13,7 @@
 |---|---|---|
 | 第3フェーズ | **P0 ぬるの安全性（#199）**: DM廃止・人格・プロンプト簡略化・リマインダー/ツール上限（実装済み）。残り: ツール実行の監査ログ・異常検知通知・文脈トークン上限・Botの最小権限化（運用責任者の承認）・既存DMデータの扱い（承認） | [design/phase3-nul-safety.md](design/phase3-nul-safety.md) |
 | 第3フェーズ | **会計機能 P1〜P7**（予算・支出・AI購入申請・Sheets/Drive連携）。設計済み。**P1〜P5のバックエンドはマージ済み**（#202・#206・#208・#212）。残り: 管理画面（#211）・ぬるとの対話による下書き補助・P6（物品化・アセット・ライセンス・交通費）・P7（整合性チェック・通し検証）。入口は [ACCOUNTING](ACCOUNTING.md) | [design/phase3-accounting.md](design/phase3-accounting.md)（要確認事項と運用責任者の作業あり） |
-| ぬる | **進化計画（第4フェーズ。親#260）**: P1評価基盤 #261・P2 Context Builder #262・P3公開サイト連携 #263・P4 Knowledge #264・P5自律性 #265・P6可視化 #266・P7 nu_app読み取り #267（**NUL-18で確定: 紐づけなし・読み取り専用トークン・個人情報は取れない作り。書き込み(P8)は廃止**） | 設計済み（[design/nul-evolution.md](design/nul-evolution.md)・[NUL-16](DECISIONS.md)）。P1から順に実装 |
+| ぬる | **進化計画（第4フェーズ。親#260）**: **実装済み・main反映済み**: P1評価基盤・P2 Context Builder（#269）・P3 `search_site`（#271）・P4 Knowledge（#273。migration 00039）・P5 自発投稿の知識利用/「なし」の判断（#280）・止まった約束の気づかい＋週1の振り返り（#283。migration 00040）・P6 `/nul memory`等（#282）・P7 ぬる専用の読み取りAPI（#275）と`search_inventory`（#281）。**残り**: 未回答の質問の検知・メンバーカード（公開範囲を決めてから）・言い換えの想起（NUL-17）・評価シナリオの拡充。P8（書き込み）は廃止 | 現在の仕様は[NUL_OVERVIEW](NUL_OVERVIEW.md)。設計は[design/nul-evolution.md](design/nul-evolution.md)・[NUL-16・NUL-18](DECISIONS.md)。**本番反映は未（運用責任者の承認待ち。migration 00039・00040・トークン設定が要る）** |
 | ぬる | **管理画面**（稼働状況・API使用額・エラー・記憶量をnu_appで確認・停止） | 設計済み（[design/nul-admin-dashboard.md](design/nul-admin-dashboard.md)）。**運用責任者の確認事項5点（§9）**のあと N-1（agent: 心拍・イベント・モードの定期読み直し・集計ビュー）→N-2（API）→N-3（UI）→N-4（通知） |
 | ぬる | GitHubの読み取り（NUL-P3の残り） | **GitHub Appの作成が必要**（運用責任者）。読み取り専用・ポーリング |
 | ぬる | nu_app連携（NUL-P4） | [DECISIONS NUL-18](DECISIONS.md)（紐づけは行わない・読み取り専用サービストークン・許可リスト・個人情報は取れない作り・書き込みなし。NUL-1を改訂）が先 |

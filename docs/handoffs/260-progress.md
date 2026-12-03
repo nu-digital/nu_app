@@ -35,3 +35,10 @@
 
 ## 次に実行する最小の作業
 1. 各PRのCI確認・レビュー待ち。2. P5残り（Observer）・P6。3. P7（読み取り専用トークン＋`/agent/v1`許可リスト＋DTO＋全ルート拒否テスト）に着手。
+
+## 最終状況（2026-12-04 追記）
+- **全て main にマージ済み**: #272 → #269 → #268 → #275 → #271 → #273 → #280 → #282 → #283 → #281（squash）。旧 #274・#276・#277・#278 は、squashマージ後の履歴の違いによる衝突を避けるため、main上に作り直して #280・#281・#282・#283 に置き換えた。
+- 本番へは**未デプロイ**。反映時の運用責任者の作業: ① バックアップ確認（migration 00039 knowledge・00040 diary.kind reflect。追加のみ） ② トークンを作り `AGENT_API_TOKEN_SHA256`（API）・`NUL_PORTAL_API_TOKEN`（ぬる）を.envへ（[NUL_OVERVIEW §10](../NUL_OVERVIEW.md)） ③ 反映後、Discordで `/nul memory` を試す・ぬるのコンテナからapiへ届くか確認（`search_site`・`search_inventory`）。
+- 現在の仕様の正本は [NUL_OVERVIEW](../NUL_OVERVIEW.md)（本更新で統合）。
+- 学び: 積み上げPRは、親をsquashマージして`--delete-branch`すると子PRが自動でcloseされる（付け替えを先に）。squashマージ後の子は衝突するので、main上にcherry-pickで作り直すのが早い。マージ時の衝突解消では、結合後に必ず`go vet`・`go test`を通してからpushする（閉じ括弧の脱落を一度起こした）。
+- 別件: `compose / smoke` のPlaywright（物品画面）が時々タイムアウトで落ちる（#279。再実行で通る）。
