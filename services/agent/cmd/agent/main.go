@@ -101,7 +101,7 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 		log.Error("停止状態を読めないため、停止状態で始めます")
 	}
 	rec := discord.NewRecorder(db, log)
-	cmd := &discord.Commander{Ctl: ctl, AdminRole: strconv.FormatUint(cfg.AdminRole, 10)}
+	cmd := &discord.Commander{Ctl: ctl, AdminRole: strconv.FormatUint(cfg.AdminRole, 10), Memory: db}
 	cmd.Status = func(ctx context.Context) (string, error) {
 		n, err := db.CountMessages(ctx, nil)
 		if err != nil {
