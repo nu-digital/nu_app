@@ -5,6 +5,7 @@ package schedule
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
@@ -178,6 +179,11 @@ func (s *Scheduler) announceStop(ctx context.Context, now time.Time) {
 	}
 }
 
+// knowledgeLister は、最近の知識を読める記憶（store.Store が満たす。無い偽物は知識なしで動く）。
+type knowledgeLister interface {
+	RecentKnowledge(ctx context.Context, kinds []string, limit int) ([]store.Knowledge, error)
+}
+
 type spontState struct {
 	Day  string    `json:"day"`
 	N    int       `json:"n"`
@@ -255,7 +261,20 @@ func (s *Scheduler) maybeSpeak(ctx context.Context, now time.Time) {
 			diary = append(diary, brain.Turn{AuthorName: d.Topic, Text: d.Content})
 		}
 	}
-	text, err := s.Brain.Spontaneous(ctx, brain.SpontInput{ChannelID: s.TimesCh, Recent: recent, Diary: diary})
+	var know []brain.Turn
+	if kl, ok := s.Mem.(knowledgeLister); ok {
+		if ks, err := kl.RecentKnowledge(ctx, []string{"topic", "decision", "commitment"}, 5); err == nil {
+			for _, k := range ks {
+				know = append(know, brain.Turn{AuthorName: k.Kind + "：" + k.Subject, Text: k.Body})
+			}
+		}
+	}
+	text, err := s.Brain.Spontaneous(ctx, brain.SpontInput{ChannelID: s.TimesCh, Recent: recent, Diary: diary, Knowledge: know})
+	if errors.Is(err, brain.ErrNothingToSay) { // 「今は言うことがない」: 投稿しない。次の判断まで間隔を空ける（回数には数えない）
+		sp.Last = now
+		_ = s.Set.SetSetting(ctx, keySpont, sp)
+		return
+	}
 	if err != nil || text == "" {
 		return // 失敗・寝ている・空のときは書かない（次のチャンスを待つ）
 	}
