@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/nu-digital/nu_app/services/api/internal/agentapi"
 	"github.com/nu-digital/nu_app/services/api/internal/api"
 	"github.com/nu-digital/nu_app/services/api/internal/assist"
 	"github.com/nu-digital/nu_app/services/api/internal/auth/password"
@@ -145,6 +146,8 @@ func run(log *slog.Logger) error {
 		Drive:    drive,
 		Assist:   assistant,
 	})))
+	// ぬる専用の読み取りAPI（NUL-18）。/api/v1とは別の経路で、Nginx・管理アプリ・公開サイトの中継（/api/v1だけ）には出ない。トークン未設定なら無効。
+	root.Handle("/agent/v1/", agentapi.New(agentapi.Deps{Pool: pool, TokenSHA256: cfg.AgentAPITokenSHA256, Log: log}))
 	root.Handle("/", httpserver.New(pool, cfg.ReadyTimeout))
 
 	srv := &http.Server{

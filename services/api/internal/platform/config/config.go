@@ -39,7 +39,9 @@ type Config struct {
 	SheetsLedgerID, SheetsLedgerTab, SheetsSyncMode string
 	// AI補助（申請の下書き）。キーは秘密。月額の上限（ドル）が0なら無効（キーがあっても使わない）。
 	ExpenseAIKey, ExpenseAIModel string
-	ExpenseAIMonthlyLimitUSD     float64
+	// AgentAPITokenSHA256 はぬる専用の読み取りAPI（/agent/v1）のサービストークンのSHA-256（16進）。空なら無効。
+	AgentAPITokenSHA256      string
+	ExpenseAIMonthlyLimitUSD float64
 	// ぬると会計のAI補助が合算で使う月額の予算（ドル。既定60。ぬるの予算と揃える）。
 	AISharedMonthlyLimitUSD float64
 	// 購入報告から領収書が未提出のまま何日たったら管理者に知らせるか（0＝無効。大学の提出期限が未確認のため既定は無効）。
@@ -96,6 +98,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.SheetsLedgerTab = valueOr(strings.TrimSpace(getenv("SHEETS_LEDGER_TAB")), "支出管理")
 	c.SheetsSyncMode = strings.TrimSpace(getenv("SHEETS_SYNC_MODE"))
 	c.ExpenseAIKey = strings.TrimSpace(getenv("EXPENSE_AI_API_KEY"))
+	c.AgentAPITokenSHA256 = strings.ToLower(strings.TrimSpace(getenv("AGENT_API_TOKEN_SHA256")))
 	c.ExpenseAIModel = valueOr(strings.TrimSpace(getenv("EXPENSE_AI_MODEL")), "claude-sonnet-5-5")
 	if v := strings.TrimSpace(getenv("EXPENSE_AI_MONTHLY_LIMIT_USD")); v != "" {
 		f, err := strconv.ParseFloat(v, 64)
