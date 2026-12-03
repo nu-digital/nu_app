@@ -114,4 +114,4 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 
 ## 10. 今後・未実装
 
-GitHubの読み取り（GitHub App・ポーリング。**運用責任者の準備が必要**）／nu_appとの連携（Bot用認証・確認付きの書き込み。[DECISIONS NUL-1](DECISIONS.md)の設計の確認が先）／思い出アルバム（保存容量の判断が先）／nu_app上の管理画面（[設計](design/nul-admin-dashboard.md)のみ）／人格・関係性の調整（運用しながら）。詳細は[BACKLOG](BACKLOG.md)。
+GitHubの読み取り（GitHub App・ポーリング。**運用責任者の準備が必要**）／nu_appとの連携（**読み取り専用のサービストークン＋許可リスト。Discordアカウントとの紐づけ・ぬる経由の書き込みはしない**。[DECISIONS NUL-18](DECISIONS.md)）／思い出アルバム（保存容量の判断が先）／nu_app上の管理画面（[設計](design/nul-admin-dashboard.md)のみ）／人格・関係性の調整（運用しながら）。詳細は[BACKLOG](BACKLOG.md)。
