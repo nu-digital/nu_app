@@ -608,7 +608,7 @@ func TestCapHistoryKeepsNewestWithinLimit(t *testing.T) {
 // このテストと docs/design/phase3-nul-safety.md を同時に更新して、レビューを通す（足し忘れ・紛れ込みの検知）。
 func TestToolAllowlistIsPinned(t *testing.T) {
 	want := map[string]bool{"search_log": true, "digest": true, "remember": true, "recall": true, "forget": true,
-		"remind": true, "list_reminders": true, "cancel_reminder": true, "web_research": true, "think_hard": true, "search_site": true}
+		"remind": true, "list_reminders": true, "cancel_reminder": true, "web_research": true, "think_hard": true, "search_site": true, "search_inventory": true}
 	got := tools()
 	if len(got) != len(want) {
 		t.Fatalf("ツールの数が変わった: %d", len(got))
