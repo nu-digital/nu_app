@@ -93,12 +93,17 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	g.markUp()
 	cmds := []*discordgo.ApplicationCommand{{
 		Name:        "nul",
-		Description: "ぬるの管理（Adminロールのみ）",
+		Description: "ぬるの管理（stop・quiet・resume・statusはAdminロールのみ。memory系は誰でも自分の分だけ）",
 		Options: []*discordgo.ApplicationCommandOption{
 			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "stop", Description: "全停止（応答も自発投稿もしない）"},
 			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "quiet", Description: "timesを含め、自分からは投稿しない"},
 			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "resume", Description: "通常に戻す"},
 			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "status", Description: "状態を見る"},
+			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "memory", Description: "ぬるが覚えている、あなたについてのメモを見る（自分にだけ表示）"},
+			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "forget_note", Description: "あなたについてのメモを1件消す", Options: []*discordgo.ApplicationCommandOption{
+				{Type: discordgo.ApplicationCommandOptionInteger, Name: "id", Description: "/nul memory で分かる番号", Required: true, MinValue: func() *float64 { v := 1.0; return &v }()},
+			}},
+			{Type: discordgo.ApplicationCommandOptionSubCommand, Name: "forget_all", Description: "あなたについてのメモ・リマインダー・親密度を全部消す"},
 		},
 	}}
 	if _, err := s.ApplicationCommandBulkOverwrite(r.Application.ID, g.guildID, cmds); err != nil {
@@ -261,7 +266,25 @@ func (g *Gateway) onInteraction(s *discordgo.Session, i *discordgo.InteractionCr
 	if i.Member != nil && i.Member.User != nil { // 誰が操作したかの記録（IDだけ。本文は無い）
 		g.log.Info("/nulコマンド", "user", i.Member.User.ID, "sub", sub)
 	}
-	reply := g.cmd.Handle(ctx, sub, roles)
+	var reply string
+	if IsMemberCommand(sub) { // 誰でも使える。対象は常に実行した本人（Discordが保証するインタラクションのユーザー）
+		uid, _ := strconv.ParseInt(i.Member.User.ID, 10, 64)
+		var noteID int64
+		if opts := i.ApplicationCommandData().Options; len(opts) > 0 {
+			for _, o := range opts[0].Options {
+				if o.Name == "id" {
+					noteID = o.IntValue()
+				}
+			}
+		}
+		if uid == 0 {
+			reply = "いまは使えません。"
+		} else {
+			reply = g.cmd.HandleMember(ctx, sub, uid, noteID)
+		}
+	} else {
+		reply = g.cmd.Handle(ctx, sub, roles)
+	}
 	_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{Content: reply, Flags: discordgo.MessageFlagsEphemeral}, // 実行した本人にだけ見える
