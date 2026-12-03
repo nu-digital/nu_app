@@ -136,7 +136,7 @@ D01〜D15は[DECISIONS](DECISIONS.md)で確定済み。以下は、当初の「�
 | `notes` | ぬるのノート。`subject_user_id`（本人についてのメモ。NULLは内省の一般メモ）・`content`≤500字・`private`（DM由来）・`source_message_id`（元のメッセージ。消されたらノートも消す） | 00014 |
 | `knowledge` | ぬるの知識（NUL-16）。`kind`（fact/decision/commitment/term/topic/hypothesis）・`subject`≤60・`body`≤300・`confidence`1〜3・`valid_from`/`valid_to`（有効期間。失効は削除でなく`valid_to`）・`superseded_by`（置き換えた新しい知識）・`source_channel_id`+`source_day`（出典の日次要約。**出典の要約が消えたら知識も消し、置き換えていた古い知識を有効に戻す**）。公開チャンネル由来だけ。有効300件まで・失効後180日で削除 | 00039 |
 | `summaries` | 日次要約（チャンネル×日(JST)）。公開チャンネルだけ | 00015 |
-| `diary` | 研究日誌（`kind`: dig=古い要約から／web=Webで調べた／intro=内省の明日の話題。日×種別で1件） | 00017・00019 |
+| `diary` | 研究日誌（`kind`: dig=古い要約から／web=Webで調べた／intro=内省の明日の話題／reflect=週1の振り返り（提案だけ。話題の材料には使わない）。日×種別で1件） | 00017・00019・00040 |
 | `reminders` | リマインダー（`user_id`・送り先`channel_id`・`message`≤200字・`remind_at`・`status`(pending/sending/failed)・`private`（DMで頼んだもの）。配信したら削除） | 00018・00020 |
 
 不変条件: DMの内容（`kind='dm'`・`private`）は検索・要約・他の人の会話に使わない／ノートは本人についてのメモだけ（他人のIDで作れない）／非公開チャンネルの内容は材料にしない／メッセージ・ノート・要約・リマインダーの上限と削除の連動（コードで強制。[NUL_OVERVIEW §5](NUL_OVERVIEW.md)）。バックアップは既存のDBダンプに含まれる（復元後は`nu_agent`のパスワードを再設定）。

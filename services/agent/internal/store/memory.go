@@ -297,7 +297,7 @@ func (s *Store) AddDiary(ctx context.Context, d Diary) (bool, error) {
 
 // RecentDiary は最近の日誌（新しい順）。
 func (s *Store) RecentDiary(ctx context.Context, limit int) ([]Diary, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, day, kind, topic, content FROM diary ORDER BY day DESC, id DESC LIMIT $1`, limit)
+	rows, err := s.pool.Query(ctx, `SELECT id, day, kind, topic, content FROM diary WHERE kind <> 'reflect' ORDER BY day DESC, id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

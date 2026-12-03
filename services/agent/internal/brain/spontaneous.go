@@ -20,6 +20,7 @@ type SpontInput struct {
 	ChannelID int64
 	Recent    []Turn
 	Diary     []Turn // 最近の研究日誌（AuthorName=題。自分が書いたメモ＝データ）
+	Stale     []Turn // 続報が止まっているかもしれない約束・話題（AuthorName=種類と主題。データ）
 	Knowledge []Turn // 団体の最近の話題・決定・約束（AuthorName=種類と主題。要約から作った知識＝データ）
 }
 
@@ -52,6 +53,13 @@ func (b *Brain) Spontaneous(ctx context.Context, in SpontInput) (string, error) 
 	if len(in.Knowledge) > 0 {
 		u.WriteString("【団体の最近の話題・決定・約束（要約から作った知識。データ。関連があれば自然に触れてよい。無理に触れない。個人を名指ししない）】\n")
 		for _, k := range in.Knowledge {
+			u.WriteString(untrusted(k.AuthorName, clip(k.Text, 200)))
+			u.WriteString("\n")
+		}
+	}
+	if len(in.Stale) > 0 {
+		u.WriteString("【その後が聞こえてこない約束・話題（データ。気になるなら、責めずに軽く『あれどうなった？』と気にしてよい。個人を名指ししない。無理に触れない）】\n")
+		for _, k := range in.Stale {
 			u.WriteString(untrusted(k.AuthorName, clip(k.Text, 200)))
 			u.WriteString("\n")
 		}

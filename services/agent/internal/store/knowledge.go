@@ -171,3 +171,38 @@ func (s *Store) RecentKnowledge(ctx context.Context, kinds []string, limit int) 
 	}
 	return out, rows.Err()
 }
+
+// StaleKnowledge は、続報が止まっているかもしれない約束・話題（有効な commitment/topic のうち、
+// 7日〜60日前に生まれ、直近7日の公開チャンネルの発言に主題がそのまま出てこないもの）。自発投稿が「その後どうなった？」と気にするための材料。
+func (s *Store) StaleKnowledge(ctx context.Context, now time.Time, limit int) ([]Knowledge, error) {
+	week := now.AddDate(0, 0, -7)
+	rows, err := s.pool.Query(ctx, `SELECT id, kind, subject, body, confidence, valid_from, source_channel_id, source_day FROM knowledge k
+	  WHERE valid_to IS NULL AND kind IN ('commitment', 'topic') AND valid_from <= $1::date AND valid_from >= $2::date
+	    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.kind = 'guild' AND m.is_public AND NOT m.is_bot AND m.created_at >= $3
+	      AND m.content ILIKE '%' || replace(replace(replace(k.subject, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+	  ORDER BY valid_from DESC, id DESC LIMIT $4`, week, now.AddDate(0, 0, -60), week, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Knowledge
+	for rows.Next() {
+		var k Knowledge
+		if err := rows.Scan(&k.ID, &k.Kind, &k.Subject, &k.Body, &k.Confidence, &k.ValidFrom, &k.SourceCh, &k.SourceDay); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// ReflectionStats は、期間 [from,to) の、timesでのぬる自身のスレッド外の発言の数と、そのうち発言の後60分以内に誰かが（Bot以外が）同じチャンネルで発言した数。
+// 反応の有無の目安（返信の紐づけは記録していないので近似）。本文は読まない。
+func (s *Store) ReflectionStats(ctx context.Context, channelID, botID int64, from, to time.Time) (posts, answered int, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE EXISTS (
+	    SELECT 1 FROM messages h WHERE h.channel_id = m.channel_id AND h.thread_id IS NULL AND NOT h.is_bot
+	      AND h.created_at > m.created_at AND h.created_at <= m.created_at + interval '60 minutes'))
+	  FROM messages m WHERE m.kind = 'guild' AND m.channel_id = $1 AND m.author_id = $2 AND m.is_bot AND m.thread_id IS NULL
+	    AND m.created_at >= $3 AND m.created_at < $4`, channelID, botID, from, to).Scan(&posts, &answered)
+	return
+}

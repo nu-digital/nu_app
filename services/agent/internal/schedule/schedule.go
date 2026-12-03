@@ -114,6 +114,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	s.maybeIntro(ctx, now)
 	s.maybeReports(ctx, now)
 	s.maybeDiary(ctx, now)
+	s.maybeReflect(ctx, now)
 	s.nagKey(ctx, now)
 	s.deliverReminders(ctx, now)
 	s.maybeSpeak(ctx, now)
@@ -182,6 +183,12 @@ func (s *Scheduler) announceStop(ctx context.Context, now time.Time) {
 // knowledgeLister は、最近の知識を読める記憶（store.Store が満たす。無い偽物は知識なしで動く）。
 type knowledgeLister interface {
 	RecentKnowledge(ctx context.Context, kinds []string, limit int) ([]store.Knowledge, error)
+	StaleKnowledge(ctx context.Context, now time.Time, limit int) ([]store.Knowledge, error)
+}
+
+// reflectionSource は、自分の発言への反応の集計（store.Store が満たす）。
+type reflectionSource interface {
+	ReflectionStats(ctx context.Context, channelID, botID int64, from, to time.Time) (posts, answered int, err error)
 }
 
 type spontState struct {
@@ -261,15 +268,20 @@ func (s *Scheduler) maybeSpeak(ctx context.Context, now time.Time) {
 			diary = append(diary, brain.Turn{AuthorName: d.Topic, Text: d.Content})
 		}
 	}
-	var know []brain.Turn
+	var know, stale []brain.Turn
 	if kl, ok := s.Mem.(knowledgeLister); ok {
+		if ks, err := kl.StaleKnowledge(ctx, now, 3); err == nil {
+			for _, k := range ks {
+				stale = append(stale, brain.Turn{AuthorName: k.Kind + "：" + k.Subject, Text: k.Body})
+			}
+		}
 		if ks, err := kl.RecentKnowledge(ctx, []string{"topic", "decision", "commitment"}, 5); err == nil {
 			for _, k := range ks {
 				know = append(know, brain.Turn{AuthorName: k.Kind + "：" + k.Subject, Text: k.Body})
 			}
 		}
 	}
-	text, err := s.Brain.Spontaneous(ctx, brain.SpontInput{ChannelID: s.TimesCh, Recent: recent, Diary: diary, Knowledge: know})
+	text, err := s.Brain.Spontaneous(ctx, brain.SpontInput{ChannelID: s.TimesCh, Recent: recent, Diary: diary, Knowledge: know, Stale: stale})
 	if errors.Is(err, brain.ErrNothingToSay) { // 「今は言うことがない」: 投稿しない。次の判断まで間隔を空ける（回数には数えない）
 		sp.Last = now
 		_ = s.Set.SetSetting(ctx, keySpont, sp)
@@ -708,5 +720,59 @@ func (s *Scheduler) maybeIntro(ctx context.Context, now time.Time) {
 	_ = s.Set.SetSetting(ctx, keyIntro, st)
 	if err := s.Post.PostTimes(ctx, text); err != nil {
 		s.Log.Error("最初の挨拶をtimesへ投稿できません")
+	}
+}
+
+// ---- 振り返り（週1回。提案だけ） ----
+
+const keyReflect = "reflect.week"
+
+// ReflectText は、集計から振り返りの文面（日誌）を決める。LLMは使わない（決まった規則）。**改善案は提案だけで、コード・権限・プロンプトは変えない。**
+func ReflectText(posts, answered int) (topic, content string) {
+	topic = "今週の自分の発言をふりかえる"
+	switch {
+	case posts == 0:
+		return topic, "今週はtimesで自分からは何も書かなかった。静かな週だった。"
+	case posts >= 4 && answered*10 < posts*3: // 反応が3割未満
+		return topic, fmt.Sprintf("今週のtimesでの自分の発言は%d回、そのあと1時間以内に誰かが話したのは%d回。反応が少なかった。【管理者への提案】自発投稿の頻度を下げる・話題を団体の最近の出来事に寄せる・時間帯を見直す、のどれかを検討してほしい（ぬるは設定を変えない）。", posts, answered)
+	case posts >= 4 && answered*10 >= posts*6:
+		return topic, fmt.Sprintf("今週のtimesでの自分の発言は%d回、そのあと1時間以内に誰かが話したのは%d回。反応は悪くなかった。今のペースでよさそう。", posts, answered)
+	}
+	return topic, fmt.Sprintf("今週のtimesでの自分の発言は%d回、そのあと1時間以内に誰かが話したのは%d回。まだ件数が少なく、判断できない。", posts, answered)
+}
+
+// maybeReflect は、毎週月曜の06:00（JST）以降の最初のTickで、前の週（月〜日）のtimesでの自分の発言への反応を集計し、日誌（reflect）に書く。投稿はしない。
+func (s *Scheduler) maybeReflect(ctx context.Context, now time.Time) {
+	rs, ok := s.Mem.(reflectionSource)
+	if !ok || s.BotID == nil || s.BotID() == 0 || s.TimesCh == 0 {
+		return
+	}
+	n := now.In(jst)
+	if n.Weekday() != time.Monday || n.Hour() < 6 {
+		return
+	}
+	week := n.Format("2006-01-02") // 今週の月曜
+	var done string
+	if raw, ok, err := s.Set.GetSetting(ctx, keyReflect); err != nil {
+		return
+	} else if ok {
+		_ = json.Unmarshal(raw, &done)
+	}
+	if done == week {
+		return
+	}
+	if err := s.Set.SetSetting(ctx, keyReflect, week); err != nil { // 先に記録（1週1回）
+		return
+	}
+	to := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, jst)
+	posts, answered, err := rs.ReflectionStats(ctx, s.TimesCh, s.BotID(), to.AddDate(0, 0, -7), to)
+	if err != nil {
+		s.Log.Warn("振り返りの集計に失敗しました")
+		return
+	}
+	topic, content := ReflectText(posts, answered)
+	day := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
+	if _, err := s.Mem.AddDiary(ctx, store.Diary{Day: day, Kind: "reflect", Topic: topic, Content: content}); err != nil {
+		s.Log.Error("振り返りの日誌を保存できません")
 	}
 }
