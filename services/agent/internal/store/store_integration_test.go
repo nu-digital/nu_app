@@ -834,3 +834,41 @@ func TestKnowledgeSupersedeAndSourceDeletion(t *testing.T) {
 		t.Fatalf("出典の削除で新しい知識は消え、古い知識が戻る: %+v", got)
 	}
 }
+
+// 振り返りの集計と、続報が止まっている知識の検出。
+func TestReflectionStatsAndStaleKnowledge(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	base := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	post := func(id int64, bot bool, author int64, at time.Time, content string) {
+		m := msg(id, content)
+		m.IsBot, m.AuthorID, m.CreatedAt = bot, author, at
+		if err := s.UpsertMessage(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post(1, true, 99, base, "独り言1") // 30分後に人の発言 → 反応あり
+	post(2, false, 7, base.Add(30*time.Minute), "それな")
+	post(3, true, 99, base.Add(5*time.Hour), "独り言2") // 無視された
+	post(4, false, 7, base.Add(9*time.Hour), "別の話")  // 60分より後
+	posts, answered, err := s.ReflectionStats(ctx, 10, 99, base.Add(-time.Hour), base.Add(24*time.Hour))
+	if err != nil || posts != 2 || answered != 1 {
+		t.Fatalf("2回中1回反応: %d/%d %v", answered, posts, err)
+	}
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	d := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+	add := func(kind, subj string, days int) {
+		if _, err := s.AddKnowledge(ctx, store.Knowledge{Kind: kind, Subject: subj, Body: subj + "の話", ValidFrom: d(days), SourceCh: 10, SourceDay: d(days)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("commitment", "展示ポスター", 14) // 最近出てこない → stale
+	add("commitment", "合宿の予約", 14)  // 直近に主題が出る → stale でない
+	add("topic", "できたて", 2)         // 7日未満 → 対象外
+	add("fact", "事実は対象外", 14)
+	post(10, false, 7, now.AddDate(0, 0, -2), "合宿の予約どうなった？")
+	got, err := s.StaleKnowledge(ctx, now, 5)
+	if err != nil || len(got) != 1 || got[0].Subject != "展示ポスター" {
+		t.Fatalf("止まっているのは展示ポスターだけ: %+v %v", got, err)
+	}
+}

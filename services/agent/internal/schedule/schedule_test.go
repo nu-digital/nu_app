@@ -668,3 +668,55 @@ func TestNothingToSayDoesNotPostOrCountButWaits(t *testing.T) {
 		t.Errorf("間隔を空けて判断する: %d回", x.sp.calls)
 	}
 }
+
+type refMem struct {
+	*mem
+	posts, answered int
+	calls           int
+}
+
+func (r *refMem) ReflectionStats(context.Context, int64, int64, time.Time, time.Time) (int, int, error) {
+	r.calls++
+	return r.posts, r.answered, nil
+}
+
+func TestReflectText(t *testing.T) {
+	cases := []struct {
+		posts, answered int
+		want            string
+	}{{0, 0, "何も書かなかった"}, {10, 1, "管理者への提案"}, {10, 8, "今のペースでよさそう"}, {2, 0, "判断できない"}}
+	for _, c := range cases {
+		if _, got := ReflectText(c.posts, c.answered); !strings.Contains(got, c.want) {
+			t.Errorf("%d/%d: %s", c.answered, c.posts, got)
+		}
+	}
+	if _, got := ReflectText(10, 1); strings.Contains(got, "変更した") {
+		t.Error("提案だけで、自分では何も変えない")
+	}
+}
+
+// 振り返りは月曜06時(JST)以降に週1回だけ。日誌(reflect)に書くだけで、投稿はしない。
+func TestReflectWeeklyOnMondayWritesDiaryOnly(t *testing.T) {
+	x := newRig(t)
+	rm := &refMem{mem: x.m, posts: 10, answered: 1}
+	x.s.Mem = rm
+	x.s.BotID = func() int64 { return 99 }
+	x.now = time.Date(2026, 11, 29, 21, 30, 0, 0, time.UTC) // 月曜 06:30 JST
+	x.s.maybeReflect(context.Background(), x.now)
+	x.s.maybeReflect(context.Background(), x.now.Add(time.Hour)) // 同じ週は再実行しない
+	if rm.calls != 1 || len(x.m.diary) != 1 || x.m.diary[0].Kind != "reflect" || !strings.Contains(x.m.diary[0].Content, "管理者への提案") {
+		t.Fatalf("1週1回・日誌に提案: %d %+v", rm.calls, x.m.diary)
+	}
+	if len(x.p.posts) != 0 {
+		t.Error("振り返りは投稿しない")
+	}
+	// 月曜以外・早朝は何もしない
+	y := newRig(t)
+	ry := &refMem{mem: y.m, posts: 5, answered: 5}
+	y.s.Mem, y.s.BotID = ry, func() int64 { return 99 }
+	y.s.maybeReflect(context.Background(), time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)) // 月曜 05:00
+	y.s.maybeReflect(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))   // 火曜
+	if ry.calls != 0 {
+		t.Error("月曜06時より前・月曜以外では集計しない")
+	}
+}
