@@ -791,3 +791,46 @@ func TestRecallSourceOnlyPublic(t *testing.T) {
 		t.Fatalf("前後は公開のBot以外だけ（後の1件）: %+v %v", around, err)
 	}
 }
+
+// 知識: 同じ主題の新しい決定が古い知識を失効させ（履歴を残し）、出典の要約が消えると知識も消えて、古い知識が有効に戻る。
+func TestKnowledgeSupersedeAndSourceDeletion(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	d1 := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	add := func(body string, day time.Time) {
+		ok, err := s.AddKnowledge(ctx, store.Knowledge{Kind: "decision", Subject: "展示の締切", Body: body, ValidFrom: day, SourceCh: 10, SourceDay: day})
+		if err != nil || !ok {
+			t.Fatalf("追加: %v %v", ok, err)
+		}
+	}
+	add("12月1日", d1)
+	if ok, _ := s.AddKnowledge(ctx, store.Knowledge{Kind: "decision", Subject: "展示の締切", Body: "12月1日", ValidFrom: d1, SourceCh: 10, SourceDay: d1}); ok {
+		t.Fatal("同じ本文は重複として追加しない")
+	}
+	add("12月10日に延期", d2)
+	got, err := s.SearchKnowledge(ctx, []string{"締切"}, 5)
+	if err != nil || len(got) != 1 || got[0].Body != "12月10日に延期" || got[0].Prev == nil || got[0].Prev.Body != "12月1日" {
+		t.Fatalf("有効なのは新しいほうだけ・前の知識がPrevに: %+v %v", got, err)
+	}
+	// 推測は事実を置き換えない
+	if _, err := s.AddKnowledge(ctx, store.Knowledge{Kind: "hypothesis", Subject: "展示の締切", Body: "さらに延びるかも", Confidence: 1, ValidFrom: d2, SourceCh: 10, SourceDay: d2}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.SearchKnowledge(ctx, []string{"締切"}, 5); len(got) != 2 {
+		t.Fatalf("決定と推測が並ぶ: %+v", got)
+	}
+	// 出典（10日の発言）が消えたら、その日を出典とする知識が消え、古い知識が有効に戻る
+	m := msg(900, "延期の話")
+	m.CreatedAt = d2.Add(12 * time.Hour)
+	if err := s.UpsertMessage(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteMessages(ctx, 900); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.SearchKnowledge(ctx, []string{"締切"}, 5)
+	if len(got) != 1 || got[0].Body != "12月1日" {
+		t.Fatalf("出典の削除で新しい知識は消え、古い知識が戻る: %+v", got)
+	}
+}
