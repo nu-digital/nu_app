@@ -57,6 +57,7 @@
 |---|---|
 | [NUL_OVERVIEW](NUL_OVERVIEW.md) | **いま動いているぬるの仕組み**（人格・記憶・自律行動・モデル・予算・安全・データ） |
 | [design/nul-agent.md](design/nul-agent.md) | 仕様の経緯と理由（v0.1。実装の正本ではない） |
+| [design/nul-evolution.md](design/nul-evolution.md) | ぬるの進化計画（第4フェーズ。現状分析・設計・ロードマップ・評価。NUL-16） |
 | [NUL_LAUNCH](NUL_LAUNCH.md) | 本番有効化の記録と、再有効化（移行時）の手順・実機テストのチェックリスト |
 | [RUNBOOK §16](RUNBOOK.md) | 日常の運用（設定・停止・SQL） |
 | [handoffs/163-review.md](handoffs/163-review.md) | 運用前の独立レビューの結果と対応 |
