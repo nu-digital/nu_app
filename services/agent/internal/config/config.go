@@ -20,6 +20,8 @@ type Config struct {
 	GuildID      uint64
 	TimesChannel uint64
 	SiteAPIURL   string // 公開API（内部）。公式サイトの記事・作品の検索に使う
+	PortalURL    string // ポータル（nu_app）の公開URL（案内用）
+	PortalToken  string // ぬる専用の読み取りAPIのサービストークン（秘密。空なら物品の検索は無効）
 	SiteURL      string // 公式サイトのURL（案内用）
 	AdminRole    uint64
 	HealthAddr   string
@@ -36,6 +38,8 @@ func Load(getenv func(string) string) (Config, error) {
 		DBPassword:   getenv("NUL_DB_PASSWORD"),
 		SiteAPIURL:   orDefault(getenv("NUL_SITE_API_URL"), "http://api:8080"),
 		SiteURL:      orDefault(getenv("NUL_SITE_URL"), "https://nu-digital.jp"),
+		PortalURL:    orDefault(getenv("NUL_PORTAL_URL"), "https://app.nu-digital.jp"),
+		PortalToken:  strings.TrimSpace(getenv("NUL_PORTAL_API_TOKEN")),
 		HealthAddr:   orDefault(getenv("NUL_HEALTH_ADDR"), "127.0.0.1:8090"),
 	}
 	var errs []error

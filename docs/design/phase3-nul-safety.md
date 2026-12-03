@@ -6,7 +6,7 @@
 
 | 項目 | 現状 |
 |---|---|
-| ツール（会話中） | `search_log` `digest` `remember` `recall` `forget` `remind` `list_reminders` `cancel_reminder` `web_research` `think_hard` `search_site`（公式サイトの**公開済み**記事・作品を公開API（認証なし）で読むだけ。2026-12-04追加。NUL-16）の11個。**シェル・SSH・Docker・DB直接操作・nu_app APIへの書き込みは無い** |
+| ツール（会話中） | `search_log` `digest` `remember` `recall` `forget` `remind` `list_reminders` `cancel_reminder` `web_research` `think_hard` `search_site`（公式サイトの**公開済み**記事・作品を公開API（認証なし）で読むだけ。2026-12-04追加。NUL-16）`search_inventory`（物品の在庫・保管場所。**nu_appのぬる専用の読み取りAPI `/agent/v1`**。貸出者を含まない・書き込みなし。NUL-18）の12個。**シェル・SSH・Docker・DB直接操作・nu_app APIへの書き込みは無い** |
 | 本人確認 | ノート・リマインダーの対象ユーザーIDは**LLMの引数ではなく**Discordの発言者ID（`Input.UserID`）。LLMがIDを指定する経路は無い。`/nul`はAdminロールIDをコードが照合 |
 | Discord操作 | 送信の許可リスト（返信・リアクション・入力中・times投稿・リマインダー）だけ実装。削除・BAN・ロール変更等は実装なし。メンションは依頼者のみ |
 | Botの権限 | 運用メモでは**Administrator権限あり**（コードは使わない）。**本番の権限変更は運用責任者の承認が必要**。§4に必要最小限の洗い出し |
@@ -27,7 +27,7 @@
 
 ## 3. プロンプトインジェクション対策の整理（既存＋追加）
 
-層1: **ツールを最小に**（上記11個。会計・Drive・Sheets・デプロイ・SSHは与えない）。層2: **サーバー側の認可**（ユーザーIDは発言者から。LLM出力のIDは使わない）。層3: **量の上限**（予算・1人1日・ラウンド・ツール総数・リマインダー）。層4: **データの隔離**（`untrusted_message`）。層5: **停止**（`/nul stop`・フェイルセーフ）。層6: **自己改善は提案のみ**。
+層1: **ツールを最小に**（上記12個。会計・Drive・Sheets・デプロイ・SSHは与えない）。層2: **サーバー側の認可**（ユーザーIDは発言者から。LLM出力のIDは使わない）。層3: **量の上限**（予算・1人1日・ラウンド・ツール総数・リマインダー）。層4: **データの隔離**（`untrusted_message`）。層5: **停止**（`/nul stop`・フェイルセーフ）。層6: **自己改善は提案のみ**。
 
 **会計機能とぬるの関係（重要な設計判断）**: 購入申請のAI補助（P2）は**ぬるのDiscord側と別の呼び出し**として実装し、使えるのは「申請の下書きを更新する限定ツール」だけ。**Discord上のぬるには会計ツールを与えない**（Discord投稿経由のインジェクションで申請・承認・Drive/Sheetsが動く経路を作らない）。承認・申請確定・領収書確認は人の操作だけ。
 

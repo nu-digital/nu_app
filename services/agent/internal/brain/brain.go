@@ -66,6 +66,7 @@ type Brain struct {
 	Reminders Reminders     // nilならリマインダーのツールは使えない
 	Audit     Auditor       // nilなら監査しない（試験用）
 	Facts     Facts         // nilなら知識（団体についての理解）は注入しない
+	Portal    *site.Portal  // nilなら物品の検索は使えない（ぬる専用の読み取りAPI。NUL-18）
 	Site      *site.Client  // nilなら公式サイトの検索ツールは使えない
 	Recall    recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
 	Now       func() time.Time
@@ -184,6 +185,9 @@ func (b *Brain) runTool(ctx context.Context, in Input, tu llm.ToolUse, out *Outp
 	if isReminderTool(tu.Name) {
 		return b.runReminderTool(ctx, in, tu)
 	}
+	if tu.Name == inventoryName {
+		return b.runInventoryTool(ctx, tu)
+	}
 	if tu.Name == siteName {
 		return b.runSiteTool(ctx, tu)
 	}
@@ -282,6 +286,7 @@ func tools() []llm.Tool {
 		{Name: cancelRemindName, Description: "この人のリマインダーを取り消す。", Schema: cancelRemindSchema},
 		{Name: webName, Description: "Web検索で調べる（最新の情報・公式ドキュメント・ニュースなど）。1回ごとに費用がかかるので、雑談や自分で答えられることには使わない。", Schema: webResearchSchema},
 		{Name: siteName, Description: "nu_digitalの公式サイトに公開されている記事・作品を探して、URLつきで案内する（公開済みのものだけ。下書き・非公開は出ない）。", Schema: siteSchema},
+		{Name: inventoryName, Description: "団体の物品（機材）の在庫・保管場所を調べて、ポータルのページのURLつきで案内する。誰が借りているかは分からない。貸出・返却の操作はできない（本人がポータルで行う）。", Schema: inventorySchema},
 		{Name: thinkHardName, Description: "リポジトリの読解・長い文章の下書き・複数ステップの調べものなど、重い仕事を、頭のいい自分（Opus）に任せる。雑談では使わない。", Schema: thinkHardSchema}}
 }
 
