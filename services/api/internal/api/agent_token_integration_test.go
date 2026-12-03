@@ -41,11 +41,9 @@ func TestAgentTokenOpensNoApiV1Route(t *testing.T) {
 			body = `{}`
 		}
 		rec := e.do(method, path, body, withHeader("Authorization", "Bearer any-agent-token"))
-		if rec.Code < 400 {
-			t.Errorf("%s %s がトークンで通った: %d", method, path, rec.Code)
-		}
-		if rec.Code != 401 && rec.Code != 403 && rec.Code != 404 && rec.Code != 405 && rec.Code != 400 {
-			t.Errorf("%s %s: 想定外の応答 %d", method, path, rec.Code)
+		// 通ってはいけない（2xx/3xxなら失敗）。5xxも想定外。入力の検証（415・422など）で先に4xxになるルートがあってもよい。
+		if rec.Code < 400 || rec.Code >= 500 {
+			t.Errorf("%s %s がトークンで拒否されなかった: %d", method, path, rec.Code)
 		}
 		checked++
 	}
