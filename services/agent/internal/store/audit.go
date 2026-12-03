@@ -61,6 +61,10 @@ func (s *Store) PurgeDMData(ctx context.Context) (PurgeResult, error) {
 
 // Maintain は定期の掃除（監査ログの保持期間）。
 func (s *Store) Maintain(ctx context.Context, now time.Time) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM tool_audit WHERE at < $1::timestamptz - $2::interval`, now, ToolAuditRetention.String())
+	if _, err := s.pool.Exec(ctx, `DELETE FROM tool_audit WHERE at < $1::timestamptz - $2::interval`, now, ToolAuditRetention.String()); err != nil {
+		return err
+	}
+	// 失効して保持期間（180日）を過ぎた知識を消す
+	_, err := s.pool.Exec(ctx, `DELETE FROM knowledge WHERE valid_to IS NOT NULL AND valid_to < ($1::timestamptz - $2::interval)::date`, now, KnowledgeRetention.String())
 	return err
 }

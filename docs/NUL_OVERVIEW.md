@@ -66,6 +66,7 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 | ログの記録 | 読めるチャンネルの全メッセージ（本文・添付のメタ情報・編集・削除）。起動時に過去ログを取り込み（1ページごとに1秒待つ） | `messages`・`import_progress`。**全停止でも記録は続く** |
 | 日記・要約 | チャンネル×日（JST）の日次要約、週報・月報、研究日誌、内省 | `summaries`・`diary`。Haiku・Batch |
 | ぬるのノート | 本人についてのメモ（好み・約束）。内省が作る一般のメモ | `notes`。`remember`/`recall`/`forget` |
+| 知識（2026-12追加） | 団体についての事実・決定・約束・用語・話題・推測。**有効期間・出典・置き換え（失効）つき**。毎晩の内省（Haiku・Batch）が昨日の要約から最大5件を抽出し、コードが種類・長さ・個人情報・**出典の実在**を検証して保存。同じ種類・主題の新しい知識は古い知識を失効させ（履歴を残す）、推測は事実を置き換えない。会話では関連する有効な知識（と「以前」の値）を想起と同様に注入 | `knowledge`。個人の事情は作らない |
 | 関係 | 人ごとの親密度（話した回数）・呼び名 | `relationships`。会話のたびにコードが数える |
 
 **プライバシーの規則（コードで強制）**
@@ -112,7 +113,7 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 
 ## 9. データ（`agent`スキーマ。DB全体は[DATABASE](DATABASE.md)）
 
-`settings`（停止状態・予算・各種の状態）・`state`（気分・テンション・ハマり）・`relationships`・`messages`・`import_progress`・`api_usage`・`daily_calls`・`reactions_daily`・`notes`・`summaries`・`diary`・`reminders`・`tool_audit`。専用ロール`nu_agent`は`agent`スキーマだけを使え、nu_app本体のテーブルは読めない。検索は`pg_trgm`（`agent`スキーマ内）。バックアップは既存のDBバックアップに含まれる（DMの内容も含まれる点に注意）。
+`settings`（停止状態・予算・各種の状態）・`knowledge`・`state`（気分・テンション・ハマり）・`relationships`・`messages`・`import_progress`・`api_usage`・`daily_calls`・`reactions_daily`・`notes`・`summaries`・`diary`・`reminders`・`tool_audit`。専用ロール`nu_agent`は`agent`スキーマだけを使え、nu_app本体のテーブルは読めない。検索は`pg_trgm`（`agent`スキーマ内）。バックアップは既存のDBバックアップに含まれる（DMの内容も含まれる点に注意）。
 
 ## 10. 今後・未実装
 

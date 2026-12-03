@@ -134,6 +134,7 @@ D01〜D15は[DECISIONS](DECISIONS.md)で確定済み。以下は、当初の「�
 | `daily_calls` | 一人あたりの1日の回数（kind: reply/opus/web） | 00013・00016 |
 | `reactions_daily` | リアクションの1日の件数 | 00013 |
 | `notes` | ぬるのノート。`subject_user_id`（本人についてのメモ。NULLは内省の一般メモ）・`content`≤500字・`private`（DM由来）・`source_message_id`（元のメッセージ。消されたらノートも消す） | 00014 |
+| `knowledge` | ぬるの知識（NUL-16）。`kind`（fact/decision/commitment/term/topic/hypothesis）・`subject`≤60・`body`≤300・`confidence`1〜3・`valid_from`/`valid_to`（有効期間。失効は削除でなく`valid_to`）・`superseded_by`（置き換えた新しい知識）・`source_channel_id`+`source_day`（出典の日次要約。**出典の要約が消えたら知識も消し、置き換えていた古い知識を有効に戻す**）。公開チャンネル由来だけ。有効300件まで・失効後180日で削除 | 00039 |
 | `summaries` | 日次要約（チャンネル×日(JST)）。公開チャンネルだけ | 00015 |
 | `diary` | 研究日誌（`kind`: dig=古い要約から／web=Webで調べた／intro=内省の明日の話題。日×種別で1件） | 00017・00019 |
 | `reminders` | リマインダー（`user_id`・送り先`channel_id`・`message`≤200字・`remind_at`・`status`(pending/sending/failed)・`private`（DMで頼んだもの）。配信したら削除） | 00018・00020 |

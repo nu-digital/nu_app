@@ -64,6 +64,7 @@ type Brain struct {
 	Memory    Memory        // nilなら記憶のツールは使えない
 	Reminders Reminders     // nilならリマインダーのツールは使えない
 	Audit     Auditor       // nilなら監査しない（試験用）
+	Facts     Facts         // nilなら知識（団体についての理解）は注入しない
 	Recall    recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
 	Now       func() time.Time
 	Log       *slog.Logger
@@ -116,6 +117,9 @@ func (b *Brain) Reply(ctx context.Context, in Input) (Output, error) {
 
 	system := llm.Message{Role: llm.System, Blocks: []llm.Block{{Type: llm.Text, Text: Describe(st, b.now(), closeness, in.Where)}}}
 	user := llm.Message{Role: llm.User, Blocks: userBlocks(in)}
+	if blk := b.factsBlock(ctx, in); blk != "" { // 団体についての知識（有効なもの。データ）
+		user.Blocks = append(user.Blocks, llm.Block{Type: llm.Text, Text: blk})
+	}
 	if blk := b.recallBlock(ctx, in); blk != "" { // 想起（関連しそうな公開ログ。データ）。固定プロンプトの外＝ユーザーメッセージ側に置く
 		user.Blocks = append(user.Blocks, llm.Block{Type: llm.Text, Text: blk})
 	}

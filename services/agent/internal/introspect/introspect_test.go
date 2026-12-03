@@ -22,6 +22,7 @@ type mem struct {
 	diary    []store.Diary
 	spent    int64
 	usage    []store.UsageRecord
+	know     []store.Knowledge
 }
 
 func (m *mem) SummariesBetween(context.Context, time.Time, time.Time, int) ([]store.Summary, error) {
@@ -30,6 +31,13 @@ func (m *mem) SummariesBetween(context.Context, time.Time, time.Time, int) ([]st
 func (m *mem) AddNote(_ context.Context, n store.Note) (int64, error) {
 	m.notes = append(m.notes, n)
 	return 1, nil
+}
+func (m *mem) AddKnowledge(_ context.Context, k store.Knowledge) (bool, error) {
+	m.know = append(m.know, k)
+	return true, nil
+}
+func (m *mem) ActiveKnowledgeSubjects(context.Context, int) ([]string, error) {
+	return []string{"topic：ハッカソン"}, nil
 }
 func (m *mem) GetState(context.Context) (store.State, error)    { return m.st, nil }
 func (m *mem) SaveState(_ context.Context, s store.State) error { m.st = s; return nil }
@@ -157,5 +165,36 @@ func TestNoBatchWhenStopped(t *testing.T) {
 	j.Tick(context.Background())
 	if len(fb.Batches) != 0 {
 		t.Error("全停止中にバッチを送った")
+	}
+}
+
+// 知識は、種類・長さ・個人情報・出典の実在を検証してから保存する。出典は入力の要約の番号だけ（作り話の出典は捨てる）。
+func TestKnowledgeValidatedAndSourced(t *testing.T) {
+	j, m, fb := newJob()
+	j.Tick(context.Background())
+	if b := fb.Batches; len(b) != 1 {
+		t.Fatal("バッチが送られない")
+	} else {
+		for _, rs := range b {
+			if !strings.Contains(rs[0].User, "[S1] ") || !strings.Contains(rs[0].User, "topic：ハッカソン") {
+				t.Errorf("要約に番号が付き、既存の主題が渡るはず: %s", rs[0].User)
+			}
+		}
+	}
+	fb.Ready = true
+	fb.Handler = func(llm.BatchRequest) string {
+		return `{"mood":0,"notes":[],"tomorrow":{"topic":"","memo":""},"knowledge":[
+		 {"kind":"decision","subject":"ハッカソン","body":"12月10日に決定","confidence":3,"src":"S1"},
+		 {"kind":"hypothesis","subject":"合宿","body":"開催しそう","confidence":3,"src":"S1"},
+		 {"kind":"fact","subject":"嘘の出典","body":"どこにも無い","confidence":2,"src":"S9"},
+		 {"kind":"fact","subject":"連絡","body":"taro@example.com に連絡","confidence":2,"src":"S1"},
+		 {"kind":"secret","subject":"x","body":"y","confidence":2,"src":"S1"}]}`
+	}
+	j.Tick(context.Background())
+	if len(m.know) != 2 || m.know[0].Subject != "ハッカソン" || m.know[0].SourceCh != 1 {
+		t.Fatalf("検証を通った2件だけ（出典の実在・個人情報・種類）: %+v", m.know)
+	}
+	if m.know[1].Kind != "hypothesis" || m.know[1].Confidence != 1 {
+		t.Errorf("推測は確信度が低いまま: %+v", m.know[1])
 	}
 }

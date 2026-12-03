@@ -138,6 +138,9 @@ func (s *Store) UpdateMessage(ctx context.Context, id int64, content string, att
 	if _, err := tx.Exec(ctx, `UPDATE messages SET content = $2, attachments = $3, edited_at = $4 WHERE message_id = $1`, id, content, b, editedAt); err != nil {
 		return err
 	}
+	if err := dropKnowledgeByMessage(ctx, tx, id); err != nil { // その日の要約を出典とする知識も（要約と同じ理由で）消す
+		return err
+	}
 	// 編集したら、その日の要約は古い内容を含み得る（個人情報を書いて消した場合など）ので消して、残った内容で作り直す
 	if _, err := tx.Exec(ctx, `DELETE FROM summaries s USING messages m WHERE m.message_id = $1 AND s.channel_id = m.channel_id AND s.day = (m.created_at AT TIME ZONE 'Asia/Tokyo')::date`, id); err != nil {
 		return err
@@ -178,6 +181,9 @@ func (s *Store) DeleteMessages(ctx context.Context, ids ...int64) (int64, error)
 	// 消されたメッセージを含む日の要約も消す（残った内容で作り直される）
 	for _, k := range keys {
 		if _, err := tx.Exec(ctx, `DELETE FROM summaries WHERE channel_id = $1 AND day = $2`, k.ch, k.day); err != nil {
+			return 0, err
+		}
+		if err := dropKnowledgeBySource(ctx, tx, k.ch, k.day); err != nil { // その日の要約を出典とする知識も消す
 			return 0, err
 		}
 	}
