@@ -43,7 +43,7 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 | quiet（静か） | する | しない | する |
 | stopped（全停止） | しない | しない | 保留（再開後に届く） |
 
-`/nul stop|quiet|resume|status`。状態はDBに保存され、読めないときは**停止側**になる。通常モードに移った最初の1分で、ぬる自身が考えた**最初の挨拶**をtimesに1回だけ投稿する（[NUL-13](DECISIONS.md)）。
+`/nul stop|quiet|resume|status`（Adminロール）。**メンバー全員が自分の分だけ使える**`/nul memory`（自分についてのメモ・リマインダーの確認）・`/nul forget_note id`・`/nul forget_all`（[メンバー向けの説明](NUL_MEMBER_GUIDE.md)）。状態はDBに保存され、読めないときは**停止側**になる。通常モードに移った最初の1分で、ぬる自身が考えた**最初の挨拶**をtimesに1回だけ投稿する（[NUL-13](DECISIONS.md)）。
 
 ## 4. 頭脳（モデルとプロンプト）
 

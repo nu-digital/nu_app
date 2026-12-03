@@ -342,3 +342,29 @@ func (s *Store) RecentPublicMessages(ctx context.Context, limit int) ([]Message,
 	}
 	return out, rows.Err()
 }
+
+// ListUserNotes は、その人についてのノート（新しい順）と、その人の未通知のリマインダーの件数。本人が自分の分を見る（/nul memory）ためだけに使う。
+func (s *Store) ListUserNotes(ctx context.Context, userID int64, limit int) ([]Note, int, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, subject_user_id, content, private, source_message_id, source_channel_id, created_at FROM notes
+	  WHERE subject_user_id = $1 ORDER BY id DESC LIMIT $2`, userID, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []Note
+	for rows.Next() {
+		var n Note
+		if err := rows.Scan(&n.ID, &n.SubjectUserID, &n.Content, &n.Private, &n.SourceMessageID, &n.SourceChannelID, &n.CreatedAt); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	var rem int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM reminders WHERE user_id = $1 AND status IN ('pending', 'sending')`, userID).Scan(&rem); err != nil {
+		return out, 0, nil // リマインダーの件数が読めなくても、ノートは見せる
+	}
+	return out, rem, nil
+}
