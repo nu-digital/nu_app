@@ -12,7 +12,7 @@ func TestSearchPublicItems(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.URL.Path != "/public/contents" {
+		if r.URL.Path != "/api/v1/public/contents" {
 			t.Errorf("公開APIだけを読むはず: %s", r.URL.Path)
 		}
 		w.Write([]byte(`{"items":[

@@ -29,7 +29,7 @@ type Item struct {
 }
 
 type Client struct {
-	APIURL  string // 内部API（例 http://api:8080）
+	APIURL  string // 内部APIのホスト（例 http://api:8080。パスの /api/v1 は付けて呼ぶ）
 	SiteURL string // 公開サイト（例 https://nu-digital.jp）。案内するURLの元
 	HTTP    *http.Client
 	Now     func() time.Time
@@ -69,7 +69,7 @@ func (c *Client) all(ctx context.Context) ([]Item, error) {
 	var items []Item
 	cursor := ""
 	for i := 0; i < maxPages; i++ {
-		u := strings.TrimRight(c.APIURL, "/") + "/public/contents?limit=100"
+		u := strings.TrimRight(c.APIURL, "/") + "/api/v1/public/contents?limit=100"
 		if cursor != "" {
 			u += "&cursor=" + url.QueryEscape(cursor)
 		}
