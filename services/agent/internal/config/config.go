@@ -19,6 +19,8 @@ type Config struct {
 	DBPassword   string
 	GuildID      uint64
 	TimesChannel uint64
+	SiteAPIURL   string // 公開API（内部）。公式サイトの記事・作品の検索に使う
+	SiteURL      string // 公式サイトのURL（案内用）
 	AdminRole    uint64
 	HealthAddr   string
 }
@@ -32,6 +34,8 @@ func Load(getenv func(string) string) (Config, error) {
 		DBName:       strings.TrimSpace(getenv("NUL_DB_NAME")),
 		DBUser:       orDefault(getenv("NUL_DB_USER"), "nu_agent"),
 		DBPassword:   getenv("NUL_DB_PASSWORD"),
+		SiteAPIURL:   orDefault(getenv("NUL_SITE_API_URL"), "http://api:8080"),
+		SiteURL:      orDefault(getenv("NUL_SITE_URL"), "https://nu-digital.jp"),
 		HealthAddr:   orDefault(getenv("NUL_HEALTH_ADDR"), "127.0.0.1:8090"),
 	}
 	var errs []error
