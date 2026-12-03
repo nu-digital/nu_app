@@ -1,6 +1,6 @@
 # ぬるが覚えていること・記録していること（メンバー向けの説明）
 
-ぬる（AIメンバー）は、サーバーの一員として動くために、次を記録します。**運営の管理者向けの詳細は [NUL_OVERVIEW](NUL_OVERVIEW.md)・[design/nul-evolution.md](design/nul-evolution.md)。**
+ぬる（AIメンバー）は、サーバーの一員として動くために、次を記録します。**運営の管理者向けの詳細は [NUL_OVERVIEW](NUL_OVERVIEW.md)・設計メモ（design/nul-evolution.md）。**
 
 ## 何を記録しているか
 
