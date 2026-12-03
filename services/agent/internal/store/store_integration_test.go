@@ -834,3 +834,22 @@ func TestKnowledgeSupersedeAndSourceDeletion(t *testing.T) {
 		t.Fatalf("出典の削除で新しい知識は消え、古い知識が戻る: %+v", got)
 	}
 }
+
+// 本人についてのノートの一覧（/nul memory）: 他人のノート・一般のメモは含まれず、未通知のリマインダーの件数が返る。
+func TestListUserNotes(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	mine, other := int64(7), int64(8)
+	for _, n := range []store.Note{{SubjectUserID: &mine, Content: "猫が好き"}, {SubjectUserID: &other, Content: "犬が好き"}, {Content: "一般のメモ"}} {
+		if _, err := s.AddNote(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes, rem, err := s.ListUserNotes(ctx, mine, 10)
+	if err != nil || len(notes) != 1 || notes[0].Content != "猫が好き" || rem != 0 {
+		t.Fatalf("自分のノートだけ: %+v %d %v", notes, rem, err)
+	}
+	if ok, _ := s.ForgetNote(ctx, notes[0].ID, other); ok {
+		t.Fatal("他人のIDではノートを消せない")
+	}
+}

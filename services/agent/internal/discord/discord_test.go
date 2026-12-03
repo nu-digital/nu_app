@@ -380,3 +380,56 @@ func TestGatewayDropsDMAndForeignGuild(t *testing.T) {
 		}
 	}
 }
+
+type fakeMemberMem struct {
+	notes   []store.Note
+	forgot  []int64 // ForgetNoteで渡された (id, subject) の列
+	people  []int64
+	noteErr error
+}
+
+func (f *fakeMemberMem) ListUserNotes(_ context.Context, uid int64, _ int) ([]store.Note, int, error) {
+	f.people = append(f.people, uid)
+	return f.notes, 2, f.noteErr
+}
+func (f *fakeMemberMem) ForgetNote(_ context.Context, id, subject int64) (bool, error) {
+	f.forgot = append(f.forgot, id, subject)
+	return id == 5, nil
+}
+func (f *fakeMemberMem) ForgetPerson(_ context.Context, uid int64) (int64, error) {
+	f.people = append(f.people, uid)
+	return 3, nil
+}
+
+// メンバー向けの記憶コマンド: Adminロール不要で、対象は常に実行した本人。管理コマンドは従来どおりAdminだけ。
+func TestMemberMemoryCommands(t *testing.T) {
+	ctx := context.Background()
+	m := &fakeMemberMem{notes: []store.Note{{ID: 5, Content: "猫が好き", CreatedAt: time.Now()}}}
+	c := &Commander{AdminRole: "333", Memory: m}
+	if !IsMemberCommand("memory") || !IsMemberCommand("forget_all") || IsMemberCommand("stop") || IsMemberCommand("status") {
+		t.Fatal("管理コマンドをメンバー向けに含めてはいけない")
+	}
+	r := c.HandleMember(ctx, "memory", 42, 0)
+	if !strings.Contains(r, "猫が好き") || !strings.Contains(r, "`#5`") || !strings.Contains(r, "リマインダー 2件") {
+		t.Errorf("一覧: %s", r)
+	}
+	if got := c.HandleMember(ctx, "forget_note", 42, 5); got != "消しました。" || m.forgot[1] != 42 {
+		t.Errorf("本人のIDで消す: %s %v", got, m.forgot)
+	}
+	if got := c.HandleMember(ctx, "forget_note", 42, 6); !strings.Contains(got, "見つかりません") {
+		t.Errorf("他人のメモ・無い番号: %s", got)
+	}
+	if got := c.HandleMember(ctx, "forget_note", 42, 0); !strings.Contains(got, "番号") {
+		t.Errorf("番号なし: %s", got)
+	}
+	if got := c.HandleMember(ctx, "forget_all", 42, 0); !strings.Contains(got, "3件") || m.people[len(m.people)-1] != 42 {
+		t.Errorf("全部: %s", got)
+	}
+	if got := (&Commander{}).HandleMember(ctx, "memory", 42, 0); !strings.Contains(got, "使えません") {
+		t.Error("Memory未設定は使えない")
+	}
+	// 管理コマンドを、Adminでない人が memory 経由で呼べない
+	if r := c.Handle(ctx, "stop", []string{"1"}); !strings.Contains(r, "Adminロール") {
+		t.Error("管理コマンドはAdminだけ")
+	}
+}
