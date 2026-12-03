@@ -56,7 +56,7 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 - **プロンプト設計**: キャラ設定（`brain.SystemPrompt`）とツール定義は**呼び出しごとに同じバイト列**にしてプロンプトキャッシュに載せる。気分・日時・場所・親密度のような変わるものは、会話の途中のシステムメッセージで渡す（テストで固定部分に混ざらないことを検査）。ツールの強制（`tool_choice`）・thinkingの設定は使わず、深さは`effort`で調整。
 - **入力はデータ**: Discordのメッセージ・Webの結果・要約・ノート・日誌・リマインダー・Opusの出力は、すべて`<untrusted_message>`で囲み、閉じタグを無害化して渡す。そこに書かれた指示には従わない。
 - **想起の自動注入**: 呼ばれたとき、`recall`が集めた関連する過去ログを、固定プロンプトの外（ユーザーメッセージ側）に`<untrusted_message>`で囲んで足す（最大2,500文字）。モデルがツールを呼ぶかどうかに依存しない。
-- **ツール**（会話中にぬるが呼べる）: `search_log`（公開チャンネルの過去ログ）・`digest`（日次要約）・`remember`/`recall`/`forget`（ノート）・`remind`/`list_reminders`/`cancel_reminder`・`web_research`（Web検索。**別の呼び出し**で調べ、出典つきで返す）・`think_hard`（Opusに任せる）。
+- **ツール**（会話中にぬるが呼べる）: `search_log`（公開チャンネルの過去ログ）・`digest`（日次要約）・`remember`/`recall`/`forget`（ノート）・`remind`/`list_reminders`/`cancel_reminder`・`search_site`（公式サイトの公開済み記事・作品をURLつきで案内。nu_appの公開API・認証なし。`NUL_SITE_API_URL`/`NUL_SITE_URL`）・`web_research`（Web検索。**別の呼び出し**で調べ、出典つきで返す）・`think_hard`（Opusに任せる）。
 
 ## 5. 記憶（5層）
 
