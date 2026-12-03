@@ -536,3 +536,19 @@ func TestFactsBlock(t *testing.T) {
 		t.Error("Factsが無ければ空")
 	}
 }
+
+// 自発投稿は、団体の知識を踏まえ（データとして）、「なし」の印なら投稿しない判断（ErrNothingToSay）になる。
+func TestSpontaneousUsesKnowledgeAndMayStaySilent(t *testing.T) {
+	fake := &llm.Fake{}
+	b, _ := newBrain(fake, newLedger(), budget.Config{})
+	fake.Handler = func(r llm.Request) (llm.Response, error) {
+		if !strings.Contains(r.Messages[0].Blocks[0].Text, "decision：展示の締切") {
+			t.Errorf("知識が渡っていない: %s", r.Messages[0].Blocks[0].Text)
+		}
+		return text("（なし）"), nil
+	}
+	_, err := b.Spontaneous(context.Background(), SpontInput{ChannelID: 1, Knowledge: []Turn{{AuthorName: "decision：展示の締切", Text: "12月10日"}}})
+	if !errors.Is(err, ErrNothingToSay) {
+		t.Fatalf("なしの印は投稿しない判断: %v", err)
+	}
+}

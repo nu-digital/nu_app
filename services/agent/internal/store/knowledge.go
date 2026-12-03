@@ -152,3 +152,22 @@ func (s *Store) ActiveKnowledgeSubjects(ctx context.Context, limit int) ([]strin
 	}
 	return out, rows.Err()
 }
+
+// RecentKnowledge は、有効な知識のうち指定した種類のものを、新しい順に返す（自発投稿のネタ用）。
+func (s *Store) RecentKnowledge(ctx context.Context, kinds []string, limit int) ([]Knowledge, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, kind, subject, body, confidence, valid_from, source_channel_id, source_day FROM knowledge
+	  WHERE valid_to IS NULL AND kind = ANY($1) ORDER BY valid_from DESC, id DESC LIMIT $2`, kinds, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Knowledge
+	for rows.Next() {
+		var k Knowledge
+		if err := rows.Scan(&k.ID, &k.Kind, &k.Subject, &k.Body, &k.Confidence, &k.ValidFrom, &k.SourceCh, &k.SourceDay); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
