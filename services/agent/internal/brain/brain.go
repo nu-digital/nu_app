@@ -12,6 +12,7 @@ import (
 
 	"github.com/nu-digital/nu_app/services/agent/internal/budget"
 	"github.com/nu-digital/nu_app/services/agent/internal/llm"
+	"github.com/nu-digital/nu_app/services/agent/internal/recall"
 )
 
 var (
@@ -31,6 +32,7 @@ type StateStore interface {
 
 // Turn は会話の1発言。
 type Turn struct {
+	ID         int64 // メッセージID（想起で、すでに会話に入っている発言を重複させないため。0なら不明）
 	AuthorName string
 	Text       string
 }
@@ -59,9 +61,10 @@ type Brain struct {
 	LLM       llm.Client
 	Budget    *budget.Tracker
 	State     StateStore
-	Memory    Memory    // nilなら記憶のツールは使えない
-	Reminders Reminders // nilならリマインダーのツールは使えない
-	Audit     Auditor   // nilなら監査しない（試験用）
+	Memory    Memory        // nilなら記憶のツールは使えない
+	Reminders Reminders     // nilならリマインダーのツールは使えない
+	Audit     Auditor       // nilなら監査しない（試験用）
+	Recall    recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
 	Now       func() time.Time
 	Log       *slog.Logger
 }
@@ -113,6 +116,9 @@ func (b *Brain) Reply(ctx context.Context, in Input) (Output, error) {
 
 	system := llm.Message{Role: llm.System, Blocks: []llm.Block{{Type: llm.Text, Text: Describe(st, b.now(), closeness, in.Where)}}}
 	user := llm.Message{Role: llm.User, Blocks: userBlocks(in)}
+	if blk := b.recallBlock(ctx, in); blk != "" { // 想起（関連しそうな公開ログ。データ）。固定プロンプトの外＝ユーザーメッセージ側に置く
+		user.Blocks = append(user.Blocks, llm.Block{Type: llm.Text, Text: blk})
+	}
 	msgs := []llm.Message{user, system} // 会話の途中のシステムメッセージは、ユーザーメッセージの後ろ（気分・日時を、固定のシステムの外で渡す）
 	out := Output{}
 

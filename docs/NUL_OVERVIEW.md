@@ -22,6 +22,7 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 |---|---|
 | `discord` | 受信・記録・過去ログの取り込み・`/nul`コマンド・**送信の許可リスト**（返信・リアクション・入力中・times投稿・リマインダー）・公開/非公開の判定・画像の取得 |
 | `responder` | いつ・どこで・誰に応えるかの判断と実行（times自由／メンション／返信。DMは応えない、Bot・自分には応えない、停止中は何もしない、連投の間隔、リアクション） |
+| `recall` | **想起（Context Builder。[NUL-16](DECISIONS.md)）**: 応答の前に、コードが決定的に（LLMなし・費用ゼロ・150ms上限）発言から検索語を取り、公開ログから関連する発言を採点（語の希少性×時間減衰×同じチャンネル/話者）して前後つきで集める。素材は公開チャンネルのBot以外の発言だけ。評価シナリオは`recall/testdata/scenarios.json` |
 | `brain` | キャラ設定（固定プロンプト）・気分・モデルの選択・ツール実行ループ・各種の文章生成（会話・自発投稿・週報月報・日誌・挨拶） |
 | `llm` | Claude APIの窓口（実クライアント・偽物）とBatch API |
 | `budget` | 使用額の記録・予算の段階・一人あたりの上限・クレジット切れ |
@@ -54,6 +55,7 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 
 - **プロンプト設計**: キャラ設定（`brain.SystemPrompt`）とツール定義は**呼び出しごとに同じバイト列**にしてプロンプトキャッシュに載せる。気分・日時・場所・親密度のような変わるものは、会話の途中のシステムメッセージで渡す（テストで固定部分に混ざらないことを検査）。ツールの強制（`tool_choice`）・thinkingの設定は使わず、深さは`effort`で調整。
 - **入力はデータ**: Discordのメッセージ・Webの結果・要約・ノート・日誌・リマインダー・Opusの出力は、すべて`<untrusted_message>`で囲み、閉じタグを無害化して渡す。そこに書かれた指示には従わない。
+- **想起の自動注入**: 呼ばれたとき、`recall`が集めた関連する過去ログを、固定プロンプトの外（ユーザーメッセージ側）に`<untrusted_message>`で囲んで足す（最大2,500文字）。モデルがツールを呼ぶかどうかに依存しない。
 - **ツール**（会話中にぬるが呼べる）: `search_log`（公開チャンネルの過去ログ）・`digest`（日次要約）・`remember`/`recall`/`forget`（ノート）・`remind`/`list_reminders`/`cancel_reminder`・`web_research`（Web検索。**別の呼び出し**で調べ、出典つきで返す）・`think_hard`（Opusに任せる）。
 
 ## 5. 記憶（5層）

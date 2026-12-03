@@ -187,7 +187,7 @@ func (r *Responder) history(ctx context.Context, m discord.Msg) []brain.Turn {
 		if x.IsBot && x.AuthorID == r.botID() {
 			name = "ぬる"
 		}
-		out = append(out, brain.Turn{AuthorName: name, Text: x.Content})
+		out = append(out, brain.Turn{ID: x.ID, AuthorName: name, Text: x.Content})
 	}
 	return out
 }

@@ -762,3 +762,32 @@ func TestToolAuditAndDenials(t *testing.T) {
 		t.Error("保持期間を過ぎた監査ログが残った")
 	}
 }
+
+// 想起の素材は、公開チャンネルのBot以外の発言だけ（非公開・DM・Botを返さない。前後の文脈も同じ）。
+func TestRecallSourceOnlyPublic(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	mk := func(id int64, content string, mut func(*store.Message)) {
+		m := msg(id, content)
+		if mut != nil {
+			mut(&m)
+		}
+		if err := s.UpsertMessage(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(1, "展示のポスター案、前の方向でいく", nil)
+	mk(2, "ポスター案の秘密の相談（非公開）", func(m *store.Message) { m.Public = false })
+	mk(3, "ポスター案はBotの発言", func(m *store.Message) { m.IsBot = true })
+	mk(4, "ポスター案のDM", func(m *store.Message) { m.Kind = "dm"; m.Public = false })
+	mk(5, "じゃあ印刷は来週", nil)
+	src := store.RecallSource{S: s}
+	hits, err := src.FindByTerm(ctx, "ポスター案", 10)
+	if err != nil || len(hits) != 1 || hits[0].ID != 1 {
+		t.Fatalf("公開のBot以外の1件だけのはず: %+v %v", hits, err)
+	}
+	around, err := src.Around(ctx, hits[0], 1, 1)
+	if err != nil || len(around) != 1 || around[0].ID != 5 {
+		t.Fatalf("前後は公開のBot以外だけ（後の1件）: %+v %v", around, err)
+	}
+}
