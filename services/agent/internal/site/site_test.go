@@ -49,3 +49,21 @@ func TestAPIFailureIsError(t *testing.T) {
 		t.Fatal("未設定は無効")
 	}
 }
+
+func TestPortalInventorySendsBearerAndReadsDTO(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/agent/v1/inventory" || r.Header.Get("Authorization") != "Bearer tok" || r.URL.Query().Get("q") != "HDMI" {
+			t.Errorf("%s %s %v", r.Method, r.URL, r.Header)
+		}
+		w.Write([]byte(`{"items":[{"name":"HDMIケーブル","category":"配線","location":"部室","available":3,"total":5,"path":"/inventory/abc"}]}`))
+	}))
+	defer srv.Close()
+	p := &Portal{APIURL: srv.URL, Token: "tok", PortalURL: "https://app.example.test/"}
+	items, err := p.Inventory(context.Background(), " HDMI ")
+	if err != nil || len(items) != 1 || items[0].Available != 3 || p.URL(items[0].Path) != "https://app.example.test/inventory/abc" {
+		t.Fatalf("%+v %v", items, err)
+	}
+	if (&Portal{APIURL: srv.URL, PortalURL: "x"}).Enabled() || (*Portal)(nil).Enabled() {
+		t.Fatal("トークンが無ければ無効")
+	}
+}

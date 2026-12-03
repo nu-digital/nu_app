@@ -106,6 +106,8 @@ services:
       NUL_GUILD_ID: ${NUL_GUILD_ID:-}
       NUL_TIMES_CHANNEL_ID: ${NUL_TIMES_CHANNEL_ID:-}
       NUL_ADMIN_ROLE_ID: ${NUL_ADMIN_ROLE_ID:-}
+      # nu_appのぬる専用の読み取りAPI（/agent/v1。NUL-18）のサービストークン（秘密。VPSの.envにだけ。APIには同じ値のSHA-256をAGENT_API_TOKEN_SHA256に置く）。空なら物品の検索は無効
+      NUL_PORTAL_API_TOKEN: ${NUL_PORTAL_API_TOKEN:-}
       # Goのメモリ上限（コンテナの上限256mより少し低く。画像の縮小で一時的に増えても、OOM killの前にGCが働く）
       GOMEMLIMIT: ${AGENT_GOMEMLIMIT:-200MiB}
     mem_limit: ${AGENT_MEM_LIMIT:-256m}
