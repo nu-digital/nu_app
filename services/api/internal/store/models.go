@@ -47,6 +47,20 @@ type AgentImportProgress struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
+type AgentKnowledge struct {
+	ID              int64
+	Kind            string
+	Subject         string
+	Body            string
+	Confidence      int16
+	ValidFrom       pgtype.Date
+	ValidTo         pgtype.Date
+	SupersededBy    pgtype.Int8
+	SourceChannelID int64
+	SourceDay       pgtype.Date
+	CreatedAt       pgtype.Timestamptz
+}
+
 type AgentMessage struct {
 	MessageID   int64
 	ChannelID   int64
