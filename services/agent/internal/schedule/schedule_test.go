@@ -650,3 +650,21 @@ func TestIntroRetriesAreBoundedWhenGenerationFails(t *testing.T) {
 		t.Errorf("再試行の上限: %d", len(x.sp.intros))
 	}
 }
+
+// 「今は言うことがない」は失敗ではなく判断: 投稿せず、回数に数えず、次の判断まで間隔を空ける（連続でAPIを呼ばない）。
+func TestNothingToSayDoesNotPostOrCountButWaits(t *testing.T) {
+	x := newRig(t)
+	x.sp.err = brain.ErrNothingToSay
+	x.tryMany(6 * 60)
+	if len(x.p.posts) != 0 {
+		t.Error("言うことがないなら投稿しない")
+	}
+	var sp spontState
+	_ = json.Unmarshal(x.m.settings[keySpont], &sp)
+	if sp.N != 0 {
+		t.Errorf("回数に数えない: %+v", sp)
+	}
+	if x.sp.calls > 6 { // 6時間で、最短間隔（90分）より多くは呼ばない
+		t.Errorf("間隔を空けて判断する: %d回", x.sp.calls)
+	}
+}
