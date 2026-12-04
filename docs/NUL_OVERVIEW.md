@@ -138,13 +138,13 @@ Discord ──(Gateway/REST: discordgo)──> services/agent ──> Claude API
 
 ## 11. 評価と検証（どう確かめるか）
 
-- **想起の評価**: `services/agent/internal/recall/testdata/scenarios.json`（架空のDiscordログ）と`recall/eval_test.go`。`go test ./internal/recall -run Scenarios -v` で、改善前（文全体の部分一致）と改善後（Context Builder）の想起数、非公開発言の混入禁止、既知の未達を表示する。実Claude・実ログは使わない。
+- **想起の評価**: `services/agent/internal/recall/testdata/scenarios.json`（架空のDiscordログ）と`recall/eval_test.go`。`go test ./internal/recall -run Scenarios -v` で、改善前（文全体の部分一致）と改善後（Context Builder）の想起数、非公開発言の混入禁止、既知の未達を表示する。実Claude・実ログは使わない。シナリオは10件（同じチャンネル優先・非公開の混入禁止・存在しない話題で想起しない・指示文を含む過去発言を含む）。インジェクションは`brain`のテスト（自発投稿の全材料で閉じタグが無効化され囲みが壊れない）でも確かめる。
 - **権限・漏洩**: store統合テスト（想起の素材は公開のBot以外だけ・出典の要約が消えたら知識も消える）・API統合テスト（トークンで`/api/v1`の全ルートが拒否・物品DTOに個人情報なし）・ツール許可リストの固定テスト・`untrusted`の無害化テスト。
 - **実Claudeでの品質**（想起が自然に使われているか・知識の抽出の質・「なし」の頻度・口調）は**自動化していない**。本番反映後に運用責任者が観察する（`agent.knowledge`・`agent.diary`の`reflect`・`tool_audit`・`api_usage`を見る）。
 
 ## 12. 今後・未実装
 
-- **未実装（設計済み・優先順）**: メンバーの公開プロフィールの案内（公開範囲を決めてから。個人情報の項目は出さない）／言い換え・別表記の想起（用語集の別名・NUL-17の埋め込みの再検討）／ツール選択・インジェクションの評価シナリオの拡充／管理画面（[設計](design/nul-admin-dashboard.md)のみ）。
+- **未実装（設計済み・優先順）**: メンバーの公開プロフィールの案内（公開範囲を決めてから。個人情報の項目は出さない）／言い換え・別表記の想起（用語集の別名・NUL-17の埋め込みの再検討）／ツール選択の評価（実モデルが要るため、開発・CIでは決定的に測れない。運用で観察）／管理画面（[設計](design/nul-admin-dashboard.md)のみ）。
 - **運用責任者の準備が要るもの**: GitHubの読み取り（GitHub App・ポーリング）／思い出アルバム（保存容量の判断が先）。
 - **やらないと決めたもの**: Discordアカウントとnu_appアカウントの紐づけ・ぬる経由の書き込み（[NUL-18](DECISIONS.md)）／管理アプリの個人情報・会計の取得／自己改善による本番コード・権限・プロンプトの変更（提案を日誌に書くだけ）。
 - 人格・関係性の調整は運用しながら。詳細は[BACKLOG](BACKLOG.md)。
