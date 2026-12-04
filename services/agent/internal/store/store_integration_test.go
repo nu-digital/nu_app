@@ -891,3 +891,29 @@ func TestListUserNotes(t *testing.T) {
 		t.Fatal("他人のIDではノートを消せない")
 	}
 }
+
+// 未回答の質問の材料: 公開チャンネルの発言だけ（Botの返事は含む。非公開・DMは含まない）。期間より古いものは含まない。
+func TestPublicMessagesSince(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	mk := func(id int64, ago time.Duration, mut func(*store.Message)) {
+		m := msg(id, "メッセージ")
+		m.CreatedAt = now.Add(-ago)
+		if mut != nil {
+			mut(&m)
+		}
+		if err := s.UpsertMessage(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(1, time.Hour, nil)
+	mk(2, 2*time.Hour, func(m *store.Message) { m.Public = false })
+	mk(3, 3*time.Hour, func(m *store.Message) { m.IsBot = true })
+	mk(4, 4*time.Hour, func(m *store.Message) { m.Kind = "dm"; m.Public = false })
+	mk(5, 200*time.Hour, nil)
+	got, err := s.PublicMessagesSince(ctx, now.Add(-72*time.Hour), 100)
+	if err != nil || len(got) != 2 || got[0].ID != 1 || got[1].ID != 3 {
+		t.Fatalf("公開の1と3だけのはず: %+v %v", got, err)
+	}
+}

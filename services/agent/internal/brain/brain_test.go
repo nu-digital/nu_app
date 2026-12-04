@@ -591,3 +591,17 @@ func TestSpontaneousUsesKnowledgeAndMayStaySilent(t *testing.T) {
 		t.Fatalf("なしの印は投稿しない判断: %v", err)
 	}
 }
+
+// 未回答の質問は、データとして渡り（質問者の名前は含めない）、知らないことを作らない指示が付く。
+func TestSpontaneousIncludesUnansweredQuestions(t *testing.T) {
+	fake := &llm.Fake{}
+	b, _ := newBrain(fake, newLedger(), budget.Config{})
+	fake.Handler = func(r llm.Request) (llm.Response, error) {
+		u := r.Messages[0].Blocks[0].Text
+		if !strings.Contains(u, "倉庫の三脚は何本ですか") || !strings.Contains(u, "知らないことを作らない") {
+			t.Errorf("未回答の質問が渡っていない: %s", u)
+		}
+		return text("（なし）"), nil
+	}
+	_, _ = b.Spontaneous(context.Background(), SpontInput{ChannelID: 1, Unanswered: []Turn{{AuthorName: "30時間前", Text: "倉庫の三脚は何本ですか"}}})
+}

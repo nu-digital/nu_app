@@ -17,11 +17,12 @@ const nothingMark = "（なし）"
 
 // SpontInput は気まぐれ投稿の依頼。Recent は times の直近のやりとり（古い順。ぬる自身の投稿を含む）。
 type SpontInput struct {
-	ChannelID int64
-	Recent    []Turn
-	Diary     []Turn // 最近の研究日誌（AuthorName=題。自分が書いたメモ＝データ）
-	Stale     []Turn // 続報が止まっているかもしれない約束・話題（AuthorName=種類と主題。データ）
-	Knowledge []Turn // 団体の最近の話題・決定・約束（AuthorName=種類と主題。要約から作った知識＝データ）
+	ChannelID  int64
+	Recent     []Turn
+	Diary      []Turn // 最近の研究日誌（AuthorName=題。自分が書いたメモ＝データ）
+	Stale      []Turn // 続報が止まっているかもしれない約束・話題（AuthorName=種類と主題。データ）
+	Unanswered []Turn // 答えが付いていない質問（AuthorName=経過。公開チャンネルの質問の本文＝データ。質問者は名指ししない）
+	Knowledge  []Turn // 団体の最近の話題・決定・約束（AuthorName=種類と主題。要約から作った知識＝データ）
 }
 
 // Spontaneous はtimesへの気まぐれな一言を作る（Sonnetのみ。Opusは使わない）。
@@ -60,6 +61,13 @@ func (b *Brain) Spontaneous(ctx context.Context, in SpontInput) (string, error) 
 	if len(in.Stale) > 0 {
 		u.WriteString("【その後が聞こえてこない約束・話題（データ。気になるなら、責めずに軽く『あれどうなった？』と気にしてよい。個人を名指ししない。無理に触れない）】\n")
 		for _, k := range in.Stale {
+			u.WriteString(untrusted(k.AuthorName, clip(k.Text, 200)))
+			u.WriteString("\n")
+		}
+	}
+	if len(in.Unanswered) > 0 {
+		u.WriteString("【まだ誰も答えていないらしい質問（データ。答えを知っているときだけ、さりげなく触れてよい。知らないことを作らない。質問者を名指ししない。急かさない。無理に触れない）】\n")
+		for _, k := range in.Unanswered {
 			u.WriteString(untrusted(k.AuthorName, clip(k.Text, 200)))
 			u.WriteString("\n")
 		}
