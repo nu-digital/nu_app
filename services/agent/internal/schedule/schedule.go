@@ -18,6 +18,7 @@ import (
 	"github.com/nu-digital/nu_app/services/agent/internal/control"
 	"github.com/nu-digital/nu_app/services/agent/internal/redact"
 	"github.com/nu-digital/nu_app/services/agent/internal/store"
+	"github.com/nu-digital/nu_app/services/agent/internal/unanswered"
 )
 
 // Poster は「times（設定した1つのチャンネル）へ投稿する」だけの窓口。送信先は呼び出し側で変えられない。
@@ -191,6 +192,11 @@ type reflectionSource interface {
 	ReflectionStats(ctx context.Context, channelID, botID int64, from, to time.Time) (posts, answered int, err error)
 }
 
+// questionSource は、公開チャンネルの最近の発言（未回答の質問の検知用。store.Store が満たす）。
+type questionSource interface {
+	PublicMessagesSince(ctx context.Context, since time.Time, limit int) ([]unanswered.Msg, error)
+}
+
 type spontState struct {
 	Day  string    `json:"day"`
 	N    int       `json:"n"`
@@ -281,7 +287,15 @@ func (s *Scheduler) maybeSpeak(ctx context.Context, now time.Time) {
 			}
 		}
 	}
-	text, err := s.Brain.Spontaneous(ctx, brain.SpontInput{ChannelID: s.TimesCh, Recent: recent, Diary: diary, Knowledge: know, Stale: stale})
+	var unans []brain.Turn
+	if qs, ok := s.Mem.(questionSource); ok {
+		if ms, err := qs.PublicMessagesSince(ctx, now.Add(-unanswered.MaxAge-time.Hour), 3000); err == nil {
+			for _, q := range unanswered.Find(ms, now, 3) {
+				unans = append(unans, brain.Turn{AuthorName: fmt.Sprintf("%d時間前", int(q.Age.Hours())), Text: q.Text})
+			}
+		}
+	}
+	text, err := s.Brain.Spontaneous(ctx, brain.SpontInput{ChannelID: s.TimesCh, Recent: recent, Diary: diary, Knowledge: know, Stale: stale, Unanswered: unans})
 	if errors.Is(err, brain.ErrNothingToSay) { // 「今は言うことがない」: 投稿しない。次の判断まで間隔を空ける（回数には数えない）
 		sp.Last = now
 		_ = s.Set.SetSetting(ctx, keySpont, sp)
