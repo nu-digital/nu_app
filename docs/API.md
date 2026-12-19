@@ -138,6 +138,8 @@ Base: `https://app.nu-digital.jp/api/v1`。公開サイトは内部ネットワ�
 | POST | `/inventory/loans/{id}/returns` | Member | 貸出レコードに返却数量を記録。代理返却可 |
 | GET | `/inventory/loans` | Member | 貸出中の一覧・経過日数、検索 |
 | GET | `/inventory/history` | Member | 物品の貸出・返却履歴 |
+| POST | `/admin/inventory/loans` | Admin / Owner | 貸出中の物品を借り手を指定して一括登録（`{loans:[{itemId,borrowerUserId,quantity}]}`、1〜100件）。全件を1トランザクションで検証し、1件でも不正・在庫不足なら全体を巻き戻す（422/409）。借り手は有効なメンバーのみ。Discord通知は送らず、監査ログ`inventory.loan_registered_by_admin`に残す。201 `{created}` |
+| POST | `/admin/inventory/loans/{id}/reassign` | Admin / Owner | 貸出の借り手を変える（`{borrowerUserId,reason?}`）。追記専用のため元の貸出を取消し、同数量・同日時の新しい貸出を追加（1トランザクション）。一部でも返却済み・取消済みの貸出は409。通知なし |
 | POST | `/admin/inventory/corrections` | Admin / Owner | 貸出・返却数量の訂正、誤登録の取消。`reason`必須、`Idempotency-Key`ヘッダー必須。訂正イベントを追加（元記録は不変）。在庫が負・返却数>貸出数になる訂正は409。同じキーの再送は同じ結果を返し二重適用しない |
 
 `POST /inventory/loans` (数量管理の例):

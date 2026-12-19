@@ -25,6 +25,9 @@ type Config struct {
 	SiteURL      string // 公式サイトのURL（案内用）
 	AdminRole    uint64
 	HealthAddr   string
+	// Minimal は、機能を「メンションへの返答・Discordの過去ログからの情報取得・週報月報」に絞る（NUL_SCOPE。既定はminimal。"full"で全機能）。
+	// 絞ると、自発投稿・リアクション・日誌・振り返り・内省（知識）・新メンバーへの一言・最初の挨拶・公式サイト/物品/Web検索を止める。
+	Minimal bool
 }
 
 // Load は環境変数を読む。getenv を差し替えて試験できる。
@@ -41,6 +44,7 @@ func Load(getenv func(string) string) (Config, error) {
 		PortalURL:    orDefault(getenv("NUL_PORTAL_URL"), "https://app.nu-digital.jp"),
 		PortalToken:  strings.TrimSpace(getenv("NUL_PORTAL_API_TOKEN")),
 		HealthAddr:   orDefault(getenv("NUL_HEALTH_ADDR"), "127.0.0.1:8090"),
+		Minimal:      strings.ToLower(orDefault(getenv("NUL_SCOPE"), "minimal")) != "full",
 	}
 	var errs []error
 	for _, f := range []struct {

@@ -88,6 +88,8 @@ var wantNoRelation = map[string][]string{
 	"inventory.items.update":              adminUp,
 	"inventory.units.create":              adminUp,
 	"inventory.corrections.create":        adminUp,
+	"inventory.loans.bulk_create":         adminUp,
+	"inventory.loans.reassign":            adminUp,
 	"notifications.settings.list":         adminUp,
 	"notifications.settings.update":       adminUp,
 	"notifications.deliveries.list":       adminUp,

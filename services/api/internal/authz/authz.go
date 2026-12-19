@@ -250,6 +250,8 @@ var table = []Action{
 	{"inventory.loans.list", "GET", "/inventory/loans", anyMember},
 	{"inventory.history", "GET", "/inventory/history", anyMember},
 	{"inventory.corrections.create", "POST", "/admin/inventory/corrections", adminOnly},
+	{"inventory.loans.bulk_create", "POST", "/admin/inventory/loans", adminOnly},
+	{"inventory.loans.reassign", "POST", "/admin/inventory/loans/{id}/reassign", adminOnly},
 	{"notifications.settings.list", "GET", "/admin/notifications/settings", adminOnly},
 	{"notifications.settings.update", "PUT", "/admin/notifications/settings/{eventType}", adminOnly},
 	{"notifications.deliveries.list", "GET", "/admin/notifications/deliveries", adminOnly},

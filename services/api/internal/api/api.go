@@ -120,6 +120,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /inventory/loans", s.listLoans)
 	mux.HandleFunc("GET /inventory/history", s.history)
 	mux.HandleFunc("POST /admin/inventory/corrections", s.createCorrection)
+	mux.HandleFunc("POST /admin/inventory/loans", s.createBulkLoans)
+	mux.HandleFunc("POST /admin/inventory/loans/{id}/reassign", s.reassignLoan)
 	mux.HandleFunc("GET /contents", s.listContents)
 	mux.HandleFunc("POST /contents", s.createContent)
 	mux.HandleFunc("GET /contents/{id}", s.getContent)

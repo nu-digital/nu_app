@@ -62,15 +62,18 @@ type Brain struct {
 	LLM       llm.Client
 	Budget    *budget.Tracker
 	State     StateStore
-	Memory    Memory        // nilなら記憶のツールは使えない
-	Reminders Reminders     // nilならリマインダーのツールは使えない
-	Audit     Auditor       // nilなら監査しない（試験用）
-	Facts     Facts         // nilなら知識（団体についての理解）は注入しない
-	Portal    *site.Portal  // nilなら物品の検索は使えない（ぬる専用の読み取りAPI。NUL-18）
-	Site      *site.Client  // nilなら公式サイトの検索ツールは使えない
-	Recall    recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
-	Now       func() time.Time
-	Log       *slog.Logger
+	Memory    Memory       // nilなら記憶のツールは使えない
+	Reminders Reminders    // nilならリマインダーのツールは使えない
+	Audit     Auditor      // nilなら監査しない（試験用）
+	Facts     Facts        // nilなら知識（団体についての理解）は注入しない
+	Portal    *site.Portal // nilなら物品の検索は使えない（ぬる専用の読み取りAPI。NUL-18）
+	Site      *site.Client // nilなら公式サイトの検索ツールは使えない
+	// Minimal は、機能を「Discordの過去ログからの情報取得・週報月報・メンションへの返答」に絞る（2026-12-19。NUL_SCOPE）。
+	// 公式サイト・物品・Web検索のツールを提示も実行もしない。
+	Minimal bool
+	Recall  recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
+	Now     func() time.Time
+	Log     *slog.Logger
 }
 
 // Auditor はツール実行の監査ログ（store.Store が満たす）。失敗してもツール実行は止めない。
@@ -142,7 +145,7 @@ func (b *Brain) Reply(ctx context.Context, in Input) (Output, error) {
 
 	calls := 0
 	for round := 0; ; round++ {
-		resp, err := b.call(ctx, llm.Request{Model: llm.Sonnet, MaxTokens: 1500, Effort: "low", System: SystemPrompt, Tools: tools(), Messages: msgs, Purpose: "chat"}, in)
+		resp, err := b.call(ctx, llm.Request{Model: llm.Sonnet, MaxTokens: 1500, Effort: "low", System: SystemPrompt, Tools: b.toolList(), Messages: msgs, Purpose: "chat"}, in)
 		if err != nil {
 			return b.fail(ctx, err)
 		}
@@ -184,6 +187,9 @@ func (b *Brain) runTool(ctx context.Context, in Input, tu llm.ToolUse, out *Outp
 	res := llm.Block{Type: llm.ToolResult, ToolUseID: tu.ID}
 	if isReminderTool(tu.Name) {
 		return b.runReminderTool(ctx, in, tu)
+	}
+	if b.Minimal && (tu.Name == inventoryName || tu.Name == siteName || tu.Name == webName) {
+		return llm.Block{Type: llm.ToolResult, ToolUseID: tu.ID, Text: "このツールは使えません。", IsError: true}
 	}
 	if tu.Name == inventoryName {
 		return b.runInventoryTool(ctx, tu)
@@ -273,6 +279,21 @@ func (b *Brain) now() time.Time {
 		return b.Now()
 	}
 	return time.Now()
+}
+
+// toolList は、このぬるに提示するツール。Minimalでは、公式サイト・物品・Web検索を除く（固定の並びなのでプロンプトキャッシュは保たれる）。
+func (b *Brain) toolList() []llm.Tool {
+	all := tools()
+	if !b.Minimal {
+		return all
+	}
+	out := make([]llm.Tool, 0, len(all))
+	for _, t := range all {
+		if t.Name != webName && t.Name != siteName && t.Name != inventoryName {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func tools() []llm.Tool {
