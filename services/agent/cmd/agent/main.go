@@ -22,6 +22,7 @@ import (
 	"github.com/nu-digital/nu_app/services/agent/internal/health"
 	"github.com/nu-digital/nu_app/services/agent/internal/introspect"
 	"github.com/nu-digital/nu_app/services/agent/internal/llm"
+	"github.com/nu-digital/nu_app/services/agent/internal/memoir"
 	"github.com/nu-digital/nu_app/services/agent/internal/responder"
 	"github.com/nu-digital/nu_app/services/agent/internal/schedule"
 	"github.com/nu-digital/nu_app/services/agent/internal/site"
@@ -121,7 +122,7 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 	// 応答（P1-4a）: メンション・返信・DM・times。ぬるの頭脳は実Claude APIに繋ぐ（上限はbudgetが守る）
 	tracker := budget.New(db, budget.Config{}, nil)
 	claude := llm.NewAnthropic(cfg.AnthropicKey)
-	br := &brain.Brain{LLM: claude, Budget: tracker, State: brainState{db}, Memory: db, Reminders: db, Audit: db, Facts: db, Recall: store.RecallSource{S: db}, Minimal: cfg.Minimal, Portal: &site.Portal{APIURL: cfg.SiteAPIURL, Token: cfg.PortalToken, PortalURL: cfg.PortalURL}, Site: &site.Client{APIURL: cfg.SiteAPIURL, SiteURL: cfg.SiteURL}, Log: log}
+	br := &brain.Brain{LLM: claude, Budget: tracker, State: brainState{db}, Memory: db, Reminders: db, Audit: db, Facts: db, Recall: store.RecallSource{S: db}, Minimal: cfg.Minimal, People: db, Portal: &site.Portal{APIURL: cfg.SiteAPIURL, Token: cfg.PortalToken, PortalURL: cfg.PortalURL}, Site: &site.Client{APIURL: cfg.SiteAPIURL, SiteURL: cfg.SiteURL}, Log: log}
 	resp := &responder.Responder{Ctl: ctl, Brain: br, Hist: db, Mem: db, Send: gw, Img: discord.NewImageFetcher(),
 		Reacts: reactionsFor(cfg.Minimal, db), BotID: gw.BotUserID, TimesChannel: int64(cfg.TimesChannel), Log: log}
 	gw.SetTimesChannel(cfg.TimesChannel)
@@ -151,6 +152,19 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 		}
 	}()
 	intro := &introspect.Job{Store: db, LLM: claude, Budget: tracker, Allow: ctl.MayRespond, Log: log}
+	mem := &memoir.Job{Store: db, LLM: claude, Budget: tracker, Allow: ctl.MayRespond, BotID: gw.BotUserID, Log: log}
+	go func() { // 人ごとの会話の記憶（毎晩。Batch API）
+		t := time.NewTicker(15 * time.Minute)
+		defer t.Stop()
+		for {
+			mem.Tick(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 	if cfg.Minimal {
 		log.Info("機能を絞って動きます（NUL_SCOPE=minimal）: 自発投稿・リアクション・日誌・振り返り・内省・サイト/物品/Web検索は止めています")
 	}

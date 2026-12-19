@@ -71,9 +71,11 @@ type Brain struct {
 	// Minimal は、機能を「Discordの過去ログからの情報取得・週報月報・メンションへの返答」に絞る（2026-12-19。NUL_SCOPE）。
 	// 公式サイト・物品・Web検索のツールを提示も実行もしない。
 	Minimal bool
-	Recall  recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
-	Now     func() time.Time
-	Log     *slog.Logger
+	// People は人ごとの会話の記憶（毎晩 memoir が育てる）。nilなら足さない。
+	People PersonMemory
+	Recall recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
+	Now    func() time.Time
+	Log    *slog.Logger
 }
 
 // Auditor はツール実行の監査ログ（store.Store が満たす）。失敗してもツール実行は止めない。
@@ -124,6 +126,9 @@ func (b *Brain) Reply(ctx context.Context, in Input) (Output, error) {
 	system := llm.Message{Role: llm.System, Blocks: []llm.Block{{Type: llm.Text, Text: Describe(st, b.now(), closeness, in.Where)}}}
 	user := llm.Message{Role: llm.User, Blocks: userBlocks(in)}
 	if blk := b.factsBlock(ctx, in); blk != "" { // 団体についての知識（有効なもの。データ）
+		user.Blocks = append(user.Blocks, llm.Block{Type: llm.Text, Text: blk})
+	}
+	if blk := b.personBlock(ctx, in); blk != "" { // この人との、これまでの会話の記憶（データ）
 		user.Blocks = append(user.Blocks, llm.Block{Type: llm.Text, Text: blk})
 	}
 	if blk := b.recallBlock(ctx, in); blk != "" { // 想起（関連しそうな公開ログ。データ）。固定プロンプトの外＝ユーザーメッセージ側に置く
