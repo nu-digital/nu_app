@@ -86,6 +86,13 @@ type AgentNote struct {
 	CreatedAt       pgtype.Timestamptz
 }
 
+type AgentPersonMemory struct {
+	UserID     int64
+	Content    string
+	ThroughDay pgtype.Date
+	UpdatedAt  pgtype.Timestamptz
+}
+
 type AgentReactionsDaily struct {
 	Day pgtype.Date
 	N   int32
