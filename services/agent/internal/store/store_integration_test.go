@@ -917,3 +917,58 @@ func TestPublicMessagesSince(t *testing.T) {
 		t.Fatalf("公開の1と3だけのはず: %+v %v", got, err)
 	}
 }
+
+// 会話の記憶: ぬるの返事の直前の人の発言を往復として取る（公開のみ・DM/非公開/別チャンネル/古い発言は取らない）。忘れる・発言の削除で消える。
+func TestPersonMemoryConversationsAndForgetting(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 19, 3, 0, 0, 0, time.UTC)
+	const bot = int64(99)
+	add := func(id, ch int64, kind string, author int64, content string, isBot, pub bool, min int) {
+		t.Helper()
+		if err := s.UpsertMessage(ctx, store.Message{ID: id, ChannelID: ch, Kind: kind, AuthorID: author, AuthorName: "n", Content: content, CreatedAt: at.Add(time.Duration(min) * time.Minute), IsBot: isBot, Public: pub}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(1, 10, "guild", 7, "Unityのビルドが通らない", false, true, 0)
+	add(2, 10, "guild", bot, "ログを見せて", true, true, 1)
+	add(3, 11, "guild", 8, "非公開の相談", false, false, 0)
+	add(4, 11, "guild", bot, "非公開への返事", true, false, 1)
+	add(5, 12, "dm", 9, "DMの話", false, false, 0)
+	add(6, 12, "dm", bot, "DMの返事", true, false, 1)
+	add(7, 13, "guild", 10, "ずっと前の発言", false, true, 0)
+	add(8, 13, "guild", bot, "20分後の独り言", true, true, 20)
+	turns, err := s.PublicConversationsBetween(ctx, bot, at.Add(-time.Hour), at.Add(time.Hour), 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns) != 1 || turns[0].UserID != 7 || turns[0].Reply != "ログを見せて" {
+		t.Fatalf("公開の往復だけ: %+v", turns)
+	}
+	if err := s.SavePersonMemory(ctx, 7, "- Unityの話", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SavePersonMemory(ctx, 7, "- Unityの話（更新）", at); err != nil {
+		t.Fatal(err)
+	}
+	if m, ok, _ := s.GetPersonMemory(ctx, 7); !ok || m != "- Unityの話（更新）" {
+		t.Fatalf("更新: %q %v", m, ok)
+	}
+	_ = s.SavePersonMemory(ctx, 8, "- 別の人", at)
+	// 発言を消すと、その人の記憶が消える（他の人は残る）
+	if _, err := s.DeleteMessages(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.GetPersonMemory(ctx, 7); ok {
+		t.Error("発言の削除で記憶が残った")
+	}
+	if _, ok, _ := s.GetPersonMemory(ctx, 8); !ok {
+		t.Error("他の人の記憶が消えた")
+	}
+	if _, err := s.ForgetPerson(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.GetPersonMemory(ctx, 8); ok {
+		t.Error("忘れてで記憶が残った")
+	}
+}

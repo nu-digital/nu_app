@@ -158,7 +158,7 @@ func (s *Store) DeleteMessages(ctx context.Context, ids ...int64) (int64, error)
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `DELETE FROM messages WHERE message_id = ANY($1) RETURNING channel_id, (created_at AT TIME ZONE 'Asia/Tokyo')::date`, ids)
+	rows, err := tx.Query(ctx, `DELETE FROM messages WHERE message_id = ANY($1) RETURNING channel_id, (created_at AT TIME ZONE 'Asia/Tokyo')::date, author_id`, ids)
 	if err != nil {
 		return 0, err
 	}
@@ -167,12 +167,15 @@ func (s *Store) DeleteMessages(ctx context.Context, ids ...int64) (int64, error)
 		day time.Time
 	}
 	var keys []key
+	var authors []int64
 	for rows.Next() {
 		var k key
-		if err := rows.Scan(&k.ch, &k.day); err != nil {
+		var author int64
+		if err := rows.Scan(&k.ch, &k.day, &author); err != nil {
 			return 0, err
 		}
 		keys = append(keys, k)
+		authors = append(authors, author)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -188,6 +191,10 @@ func (s *Store) DeleteMessages(ctx context.Context, ids ...int64) (int64, error)
 		}
 	}
 	n := int64(len(keys))
+	// 消された発言の主の「会話の記憶」も消す（そこから作った内容が残らないように。次の日からまた育つ）
+	if _, err := tx.Exec(ctx, `DELETE FROM person_memory WHERE user_id = ANY($1)`, authors); err != nil {
+		return 0, err
+	}
 	// 元のメッセージが消されたら、それを元にしたノートも消す（削除の連動）
 	if _, err := tx.Exec(ctx, `DELETE FROM notes WHERE source_message_id = ANY($1)`, ids); err != nil {
 		return 0, err

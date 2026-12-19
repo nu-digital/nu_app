@@ -148,6 +148,9 @@ func (s *Store) ForgetPerson(ctx context.Context, userID int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM person_memory WHERE user_id = $1`, userID); err != nil {
+		return 0, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM relationships WHERE discord_user_id = $1`, userID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
 	}

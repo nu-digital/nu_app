@@ -58,7 +58,18 @@ func (c *Commander) HandleMember(ctx context.Context, sub string, userID int64, 
 			}
 			fmt.Fprintf(&b, "`#%d` %s　%s\n", n.ID, n.CreatedAt.In(jstLoc).Format("2006-01-02"), t)
 		}
-		b.WriteString("\n1件消す: `/nul forget_note id:<番号>`　全部消す: `/nul forget_all`（メモとリマインダーと親密度。元に戻せません）\n")
+		// 毎晩育てる「会話の記憶」（公開チャンネルでのぬるとの会話から作ったメモ）。読み出せる実装のときだけ見せる
+		if pm, ok := c.Memory.(interface {
+			GetPersonMemory(ctx context.Context, userID int64) (string, bool, error)
+		}); ok {
+			if m, found, err := pm.GetPersonMemory(ctx, userID); err == nil && found {
+				if r := []rune(m); len(r) > 600 {
+					m = string(r[:600]) + "…"
+				}
+				b.WriteString("\n**会話の記憶**（公開チャンネルでのぬるとの会話から、毎晩自動で作るメモ）\n" + m + "\n")
+			}
+		}
+		b.WriteString("\n1件消す: `/nul forget_note id:<番号>`　全部消す: `/nul forget_all`（メモと会話の記憶とリマインダーと親密度。元に戻せません）\n")
 		b.WriteString("※公開チャンネルの発言ログ自体は記録として残ります。記録・保持・削除の説明は docs/NUL_MEMBER_GUIDE.md。")
 		return b.String()
 	case "forget_note":
@@ -78,7 +89,7 @@ func (c *Commander) HandleMember(ctx context.Context, sub string, userID int64, 
 		if err != nil {
 			return "消せませんでした。あとでもう一度試してください。"
 		}
-		return fmt.Sprintf("あなたについてのメモ（%d件）・リマインダー・親密度を全部消しました。公開チャンネルの発言ログ自体は残りますが、そこから私が新しく覚えることはありません。", n)
+		return fmt.Sprintf("あなたについてのメモ（%d件）・会話の記憶・リマインダー・親密度を全部消しました。公開チャンネルの発言ログ自体は残りますが、そこから私が新しく覚えることはありません。", n)
 	}
 	return "不明なコマンドです。"
 }
