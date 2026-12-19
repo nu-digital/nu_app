@@ -66,3 +66,23 @@ func (s *Store) DeletePersonMemory(ctx context.Context, userID int64) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM person_memory WHERE user_id = $1`, userID)
 	return err
 }
+
+// PublicMessagesByAuthor は、その人の公開チャンネルでの発言（since以降、新しい順に最大limit件）。DM・非公開・Botは含まない。
+// 本人についてのまとめ用。呼び出し側は、必ず「いま話している本人」のIDだけを渡す。本文はログに出さない。
+func (s *Store) PublicMessagesByAuthor(ctx context.Context, userID int64, since time.Time, limit int) ([]Message, error) {
+	rows, err := s.pool.Query(ctx, `SELECT message_id, channel_id, thread_id, kind, author_id, author_name, is_bot, content, created_at FROM messages
+	  WHERE kind = 'guild' AND is_public AND NOT is_bot AND author_id = $1 AND created_at >= $2 ORDER BY message_id DESC LIMIT $3`, userID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Message
+	for rows.Next() {
+		var m Message
+		if err := rows.Scan(&m.ID, &m.ChannelID, &m.ThreadID, &m.Kind, &m.AuthorID, &m.AuthorName, &m.IsBot, &m.Content, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

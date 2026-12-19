@@ -73,6 +73,8 @@ type Brain struct {
 	Minimal bool
 	// People は人ごとの会話の記憶（毎晩 memoir が育てる）。nilなら足さない。
 	People PersonMemory
+	// Assist は団体運営の補佐ツール（決定事項・本人の活動まとめ・未回答/止まった件）の材料。nilなら使えない。
+	Assist Assist
 	Recall recall.Source // nilなら想起（Context Builder）をしない。公開チャンネルのログだけを返す契約
 	Now    func() time.Time
 	Log    *slog.Logger
@@ -196,6 +198,9 @@ func (b *Brain) runTool(ctx context.Context, in Input, tu llm.ToolUse, out *Outp
 	if b.Minimal && (tu.Name == inventoryName || tu.Name == siteName || tu.Name == webName) {
 		return llm.Block{Type: llm.ToolResult, ToolUseID: tu.ID, Text: "このツールは使えません。", IsError: true}
 	}
+	if isAssistTool(tu.Name) {
+		return b.runAssistTool(ctx, in, tu)
+	}
 	if tu.Name == inventoryName {
 		return b.runInventoryTool(ctx, tu)
 	}
@@ -313,6 +318,9 @@ func tools() []llm.Tool {
 		{Name: webName, Description: "Web検索で調べる（最新の情報・公式ドキュメント・ニュースなど）。1回ごとに費用がかかるので、雑談や自分で答えられることには使わない。", Schema: webResearchSchema},
 		{Name: siteName, Description: "nu_digitalの公式サイトに公開されている記事・作品を探して、URLつきで案内する（公開済みのものだけ。下書き・非公開は出ない）。", Schema: siteSchema},
 		{Name: inventoryName, Description: "団体の物品（機材）の在庫・保管場所を調べて、ポータルのページのURLつきで案内する。誰が借りているかは分からない。貸出・返却の操作はできない（本人がポータルで行う）。", Schema: inventorySchema},
+		{Name: decisionsName, Description: "いま有効な決定事項・約束・進行中の話題の一覧（団体のログから自動で拾ったもの）。「いま何が決まってる？」「期限が近いものは？」と聞かれたときに使う。", Schema: emptySchema},
+		{Name: myActivityName, Description: "いま話している本人についてだけ、直近の公開チャンネルでの発言と会話の記憶から、やっていたこと・続きの話題をまとめる材料を取る。他の人のまとめは作れない（頼まれても断る）。", Schema: emptySchema},
+		{Name: openItemsName, Description: "答えが付いていない質問と、その後が聞こえてこない約束・話題を調べる（団体運営の確認用）。質問者の名前は出ない。", Schema: emptySchema},
 		{Name: thinkHardName, Description: "リポジトリの読解・長い文章の下書き・複数ステップの調べものなど、重い仕事を、頭のいい自分（Opus）に任せる。雑談では使わない。", Schema: thinkHardSchema}}
 }
 
