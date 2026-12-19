@@ -121,13 +121,15 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 	// 応答（P1-4a）: メンション・返信・DM・times。ぬるの頭脳は実Claude APIに繋ぐ（上限はbudgetが守る）
 	tracker := budget.New(db, budget.Config{}, nil)
 	claude := llm.NewAnthropic(cfg.AnthropicKey)
-	br := &brain.Brain{LLM: claude, Budget: tracker, State: brainState{db}, Memory: db, Reminders: db, Audit: db, Facts: db, Recall: store.RecallSource{S: db}, Portal: &site.Portal{APIURL: cfg.SiteAPIURL, Token: cfg.PortalToken, PortalURL: cfg.PortalURL}, Site: &site.Client{APIURL: cfg.SiteAPIURL, SiteURL: cfg.SiteURL}, Log: log}
+	br := &brain.Brain{LLM: claude, Budget: tracker, State: brainState{db}, Memory: db, Reminders: db, Audit: db, Facts: db, Recall: store.RecallSource{S: db}, Minimal: cfg.Minimal, Portal: &site.Portal{APIURL: cfg.SiteAPIURL, Token: cfg.PortalToken, PortalURL: cfg.PortalURL}, Site: &site.Client{APIURL: cfg.SiteAPIURL, SiteURL: cfg.SiteURL}, Log: log}
 	resp := &responder.Responder{Ctl: ctl, Brain: br, Hist: db, Mem: db, Send: gw, Img: discord.NewImageFetcher(),
-		Reacts: db, BotID: gw.BotUserID, TimesChannel: int64(cfg.TimesChannel), Log: log}
+		Reacts: reactionsFor(cfg.Minimal, db), BotID: gw.BotUserID, TimesChannel: int64(cfg.TimesChannel), Log: log}
 	gw.SetTimesChannel(cfg.TimesChannel)
-	sch := &schedule.Scheduler{Ctl: ctl, Budget: tracker, Brain: br, Post: gw, Notify: gw, Rem: db, Mem: db, Set: db, TimesCh: int64(cfg.TimesChannel), BotID: gw.BotUserID, Log: log}
+	sch := &schedule.Scheduler{Ctl: ctl, Budget: tracker, Brain: br, Post: gw, Notify: gw, Rem: db, Mem: db, Set: db, TimesCh: int64(cfg.TimesChannel), BotID: gw.BotUserID, Log: log, Minimal: cfg.Minimal}
 	gw.OnIncoming = resp.Handle
-	gw.OnJoin = sch.Greet
+	if !cfg.Minimal {
+		gw.OnJoin = sch.Greet
+	}
 	if err := gw.Open(); err != nil {
 		return err
 	}
@@ -149,7 +151,13 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 		}
 	}()
 	intro := &introspect.Job{Store: db, LLM: claude, Budget: tracker, Allow: ctl.MayRespond, Log: log}
+	if cfg.Minimal {
+		log.Info("機能を絞って動きます（NUL_SCOPE=minimal）: 自発投稿・リアクション・日誌・振り返り・内省・サイト/物品/Web検索は止めています")
+	}
 	go func() { // 内省（毎晩。Batch API）
+		if cfg.Minimal {
+			return
+		}
 		t := time.NewTicker(15 * time.Minute)
 		defer t.Stop()
 		for {
@@ -227,4 +235,12 @@ func (b brainState) GetState(ctx context.Context) (brain.State, error) {
 
 func (b brainState) GetCloseness(ctx context.Context, userID int64) (int, error) {
 	return b.db.GetCloseness(ctx, userID)
+}
+
+// reactionsFor は、機能を絞っている間はリアクションの枠を渡さない（nilならリアクションしない）。
+func reactionsFor(minimal bool, db *store.Store) responder.Reactions {
+	if minimal {
+		return nil
+	}
+	return db
 }

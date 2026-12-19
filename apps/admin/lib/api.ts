@@ -282,6 +282,14 @@ export async function createCorrection(key: string, b: { targetType: "loan" | "r
   return r.json as { replayed: boolean; itemOutstanding: number; itemAvailable: number };
 }
 
+/** 貸出中の物品を、借りている人を指定してまとめて登録する（全件成功か全件失敗）。 */
+export const createBulkLoans = async (loans: { itemId: string; borrowerUserId: string; quantity: number }[]) =>
+  ok<{ created: number }>(await call("POST", "/admin/inventory/loans", { loans }), 201);
+
+/** 貸出の借り手を変える（一部でも返却済みの貸出は不可）。 */
+export const reassignLoan = async (loanId: string, borrowerUserId: string) =>
+  ok<{ ok: boolean }>(await call("POST", `/admin/inventory/loans/${loanId}/reassign`, { borrowerUserId }), 200);
+
 // --- 通知の設定（Admin/Owner。権限はAPIが強制する）---
 export type NotificationSetting = { eventType: string; label: string; enabled: boolean; discordChannelId: string | null; updatedAt: string };
 export type Delivery = { id: string; eventType: string; label: string; status: "pending" | "sent" | "dead"; attempts: number; nextAttemptAt: string; lastError: string | null; createdAt: string; sentAt: string | null };

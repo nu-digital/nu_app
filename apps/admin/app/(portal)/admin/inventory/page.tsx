@@ -79,6 +79,7 @@ function AdminInventory() {
       <div className="page-head">
         <h1>物品の管理</h1>
         <nav className="subnav" aria-label="管理のメニュー">
+          <Button variant="default" fullWidth={false} href="/admin/inventory/loans">貸出の一括登録</Button>
           <Button variant="default" fullWidth={false} href="/admin/inventory/categories">カテゴリの管理</Button>
           <Button variant="default" fullWidth={false} href="/admin/notifications">通知の設定</Button>
         </nav>

@@ -223,6 +223,11 @@ export function createMock(opts: MockOptions = {}) {
       if (!isAdmin(role)) return forbidden();
       return m[2] === "units" ? { status: 201, json: { id: `un-${Date.now()}`, assetTag: String(b.assetTag), serialNumber: b.serialNumber ?? null, state: "active", loaned: null } } : { status: 204 };
     }
+    if (/^\/admin\/inventory\/loans\/[^/]+\/reassign$/.test(p)) return isAdmin(role) ? { status: 200, json: { ok: true } } : forbidden();
+    if (p === "/admin/inventory/loans") {
+      if (!isAdmin(role)) return forbidden();
+      return { status: 201, json: { created: Array.isArray(b.loans) ? b.loans.length : 0 } };
+    }
     if (p === "/admin/inventory/corrections") return { status: 201, json: { replayed: false, itemOutstanding: 0, itemAvailable: 1 } };
 
     // 通知の設定

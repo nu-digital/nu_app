@@ -48,7 +48,7 @@ func (b *Brain) Report(ctx context.Context, in ReportInput) (string, error) {
 	if b.Budget.AllowOpus(ctx) {
 		model, effort = llm.Opus, "medium"
 	}
-	resp, err := b.call(ctx, llm.Request{Model: model, MaxTokens: 2500, Effort: effort, System: SystemPrompt, Tools: tools(),
+	resp, err := b.call(ctx, llm.Request{Model: model, MaxTokens: 2500, Effort: effort, System: SystemPrompt, Tools: b.toolList(),
 		Messages: []llm.Message{user, system}, Purpose: "report_" + in.Kind}, Input{ChannelID: in.ChannelID})
 	if err != nil {
 		_, ferr := b.fail(ctx, err)

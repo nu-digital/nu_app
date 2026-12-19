@@ -13,7 +13,7 @@ import { Loading } from "@/components/ui/States";
 import TextField from "@/components/ui/TextField";
 import Textarea from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { describe, getItem, listCategories, updateItem, type Category, type ItemDetail } from "@/lib/api";
+import { createBulkLoans, describe, getItem, listCategories, listMembers, reassignLoan, returnLoan, updateItem, type Category, type ItemDetail, type Member } from "@/lib/api";
 import { commitImages, fromExisting, type ImageEntry } from "@/lib/item-images";
 
 export default function AdminItemPage() {
@@ -33,6 +33,24 @@ function Edit() {
   const [f, setF] = useState({ name: "", categoryId: "", location: "", description: "" });
   const [total, setTotal] = useState(1);
   const [reason, setReason] = useState("");
+  const [members, setMembers] = useState<Member[]>([]);
+  const [newBorrower, setNewBorrower] = useState("");
+  const [newQty, setNewQty] = useState(1);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const all: Member[] = [];
+      let cur: string | undefined;
+      do {
+        const r = await listMembers("", cur);
+        all.push(...r.items);
+        cur = r.nextCursor ?? undefined;
+      } while (cur);
+      if (alive) setMembers(all);
+    })().catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -108,6 +126,31 @@ function Edit() {
           </form>
         </section>
 
+      <section className="panel" aria-labelledby="loans-title">
+        <h2 id="loans-title">貸出の状況（{it.outstanding}／{it.totalQuantity}個が貸出中）</h2>
+        {it.loans.length === 0 ? <p className="hint">いま借りている人はいません。</p> : (
+          <ul className="items">
+            {it.loans.map((l) => (
+              <li key={l.id} className="item" data-loan={l.id}>
+                <div className="grow"><strong>{l.borrowerDisplayName}</strong><div className="user-id">{l.quantity}個 ・ {l.elapsedDays}日前から</div></div>
+                <Select id={`re-${l.id}`} label="借り手を変更" value="" onChange={(v) => v && act(async () => { await reassignLoan(l.id, v); return "借り手を変更しました。"; })}>
+                  <option value="">選んでください</option>
+                  {members.map((m) => (<option key={m.id} value={m.id}>{m.displayName}</option>))}
+                </Select>
+                <Button variant="default" fullWidth={false} disabled={busy} onClick={() => act(async () => { await returnLoan(l.id); return "返却として記録しました。"; })}>返却にする</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <h3>貸出を追加する</h3>
+        <Select id="add-borrower" label="借りている人" value={newBorrower} onChange={setNewBorrower}>
+          <option value="">選んでください</option>
+          {members.map((m) => (<option key={m.id} value={m.id}>{m.displayName}</option>))}
+        </Select>
+        <div className="field"><label htmlFor="add-qty">数量</label><input id="add-qty" className="input" type="number" min={1} inputMode="numeric" value={newQty} onChange={(e) => setNewQty(Math.max(1, Number(e.target.value) || 1))} /></div>
+        <Button fullWidth={false} disabled={busy || !newBorrower} onClick={() => act(async () => { await createBulkLoans([{ itemId: it.id, borrowerUserId: newBorrower, quantity: newQty }]); setNewBorrower(""); setNewQty(1); return "貸出を登録しました。"; })}>貸出を追加</Button>
+        <p className="hint">借り手の変更は、一部でも返却済みの貸出ではできません。数量の訂正は履歴画面の訂正から行えます。通知は送りません。</p>
+      </section>
       <section className="panel" aria-labelledby="arch-title">
         <h2 id="arch-title">この物品を削除する</h2>
         <p className="hint">削除すると一覧に出なくなり、借りられなくなります。貸出の履歴は残ります。貸出中のものがあるあいだは削除できません。</p>

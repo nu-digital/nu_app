@@ -81,6 +81,8 @@ type Scheduler struct {
 	rngMu    sync.Mutex
 	joins    []time.Time
 	MaxDaily int // 1日の気まぐれ投稿の上限（既定3。仕様は最大5）
+	// Minimal は、週報月報・予算停止のお知らせ・APIキーの催促・リマインダー配信だけを行う（自発投稿・日誌・振り返り・最初の挨拶・気分の更新はしない）。
+	Minimal bool
 }
 
 var jst = time.FixedZone("JST", 9*3600)
@@ -110,6 +112,13 @@ func (s *Scheduler) now() time.Time {
 // Tick は1分ごとに呼ぶ。どれかが失敗しても、ほかは続ける。
 func (s *Scheduler) Tick(ctx context.Context) {
 	now := s.now()
+	if s.Minimal {
+		s.announceStop(ctx, now)
+		s.maybeReports(ctx, now)
+		s.nagKey(ctx, now)
+		s.deliverReminders(ctx, now)
+		return
+	}
 	s.dailyMood(ctx, now)
 	s.announceStop(ctx, now)
 	s.maybeIntro(ctx, now)

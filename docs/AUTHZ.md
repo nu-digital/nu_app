@@ -73,6 +73,8 @@
 | `inventory.loans.list` | GET | `/inventory/loans` | 有効なユーザー（Member以上） |
 | `inventory.history` | GET | `/inventory/history` | 有効なユーザー（Member以上） |
 | `inventory.corrections.create` | POST | `/admin/inventory/corrections` | Admin / Owner |
+| `inventory.loans.bulk_create` | POST | `/admin/inventory/loans` | Admin / Owner |
+| `inventory.loans.reassign` | POST | `/admin/inventory/loans/{id}/reassign` | Admin / Owner |
 | `notifications.settings.list` | GET | `/admin/notifications/settings` | Admin / Owner |
 | `notifications.settings.update` | PUT | `/admin/notifications/settings/{eventType}` | Admin / Owner |
 | `notifications.deliveries.list` | GET | `/admin/notifications/deliveries` | Admin / Owner |
