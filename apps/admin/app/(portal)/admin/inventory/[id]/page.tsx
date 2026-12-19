@@ -106,12 +106,12 @@ function Edit() {
       <section className="panel" aria-labelledby="basic-title">
         <h2 id="basic-title">基本情報</h2>
         <form onSubmit={(e) => { e.preventDefault(); void act(async () => { await updateItem(id, { name: f.name.trim(), categoryId: f.categoryId, location: f.location.trim(), description: f.description.trim() }); return "基本情報を保存しました。"; }); }}>
-          <div className="field"><TextField id="e-name" label="名前（必須）" required maxLength={100} value={f.name} onChange={(value: string) => setF({ ...f, name: value })} /></div>
-          <Select id="e-cat" label="カテゴリ" value={f.categoryId} onChange={(v) => setF({ ...f, categoryId: v })}>
+          <div className="field"><TextField id="e-name" label="名前（必須）" required maxLength={100} value={f.name} onChange={(value: string) => setF((cur) => ({ ...cur, name: value }))} /></div>
+          <Select id="e-cat" label="カテゴリ" value={f.categoryId} onChange={(v) => setF((cur) => ({ ...cur, categoryId: v }))}>
             {categories.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
           </Select>
-          <div className="field"><TextField id="e-loc" label="保管場所" maxLength={50} value={f.location} onChange={(value: string) => setF({ ...f, location: value })} /></div>
-          <Textarea id="e-desc" label="説明" rows={3} maxLength={1000} value={f.description} onChange={(v) => setF({ ...f, description: v })} />
+          <div className="field"><TextField id="e-loc" label="保管場所" maxLength={50} value={f.location} onChange={(value: string) => setF((cur) => ({ ...cur, location: value }))} /></div>
+          <Textarea id="e-desc" label="説明" rows={3} maxLength={1000} value={f.description} onChange={(v) => setF((cur) => ({ ...cur, description: v }))} />
           <Button fullWidth={false} type="submit" disabled={busy || !f.name.trim()}>保存する</Button>
         </form>
       </section>

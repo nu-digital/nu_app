@@ -568,7 +568,8 @@ export async function runAdminUiE2E(o) {
       await pa.locator('.item-card').first().waitFor();
       const allCards = await pa.locator('.item-card').count();
       await pa.locator('button.chip[data-status="loaned"]').click();
-      await pa.waitForFunction((n) => document.querySelectorAll('.item-card').length < n, allCards);
+      // 絞り込み中は一覧が「読み込み中」のスケルトンに置き換わる（カードが0個の瞬間がある）。結果が届くまで待つ
+      await pa.waitForFunction((n) => !document.querySelector('[aria-busy="true"]') && document.querySelectorAll('.item-card').length >= 1 && document.querySelectorAll('.item-card').length < n, allCards);
       const loanedNames = await pa.locator('.item-card').allInnerTexts();
       check(`[${label}] 「貸出中」で絞り込める`, loanedNames.length >= 1 && loanedNames.every((t) => /貸出中/.test(t)), JSON.stringify(loanedNames));
       await pa.locator('button.chip[data-status="loaned"]').click();
@@ -982,7 +983,7 @@ export async function runAdminUiE2E(o) {
       if (o.shotsDir) await wp.screenshot({ path: join(o.shotsDir, `${label}-cms-preview.png`), fullPage: true });
       await tab('編集');
       await wp.getByRole('button', { name: '下書き保存', exact: true }).click();
-      await wp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).waitFor();
+      await wp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).first().waitFor();
       check(`[${label}] 下書き保存すると、保存ボタンが押せなくなる`, await wp.getByRole('button', { name: '下書き保存', exact: true }).isDisabled());
 
       // 危険な記述は、保存前でもプレビューの段階で取り除かれ（描画時のサニタイズ）、保存はAPIが拒否する
@@ -1010,7 +1011,7 @@ export async function runAdminUiE2E(o) {
       await ep.getByRole('heading', { level: 1, name: title }).waitFor();
       await ep.getByLabel('タイトル（必須）').fill(`${title}・編集者が直した`);
       await ep.getByRole('button', { name: '下書き保存', exact: true }).click();
-      await ep.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).waitFor();
+      await ep.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).first().waitFor();
       await wp.getByLabel('タイトル（必須）').fill(`${title}・書き手の変更`);
       await wp.getByRole('button', { name: '下書き保存', exact: true }).click();
       await wp.getByRole('region', { name: '保存の競合' }).waitFor();
@@ -1030,7 +1031,7 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] 公開すると、匿名で読める公開APIに出る`, pr.status() === 200 && (await pr.json()).title === `${title}・編集者が直した`);
       await wp.getByLabel('タイトル（必須）').fill(`${title}・公開後の編集`);
       await wp.getByRole('button', { name: '下書き保存', exact: true }).click();
-      await wp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).waitFor();
+      await wp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).first().waitFor();
       pr = await pubGet();
       check(`[${label}] 公開後に書き手が保存しても、再公開まで公開APIは旧版のまま`, (await pr.json()).title === `${title}・編集者が直した`);
       await wp.goto(`${adminUrl}/contents`);
@@ -1137,7 +1138,7 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] 画像の欄に横溢れがない・操作対象が44px以上`, (await overflowOf(wp)) <= 0 && (await smallOf(wp)) === 0, `overflow=${await overflowOf(wp)} small=${await smallOf(wp)}`);
       if (o.shotsDir) await wp.screenshot({ path: join(o.shotsDir, `${label}-cms-images.png`), fullPage: true });
       await wp.getByRole('button', { name: '下書き保存', exact: true }).click();
-      await wp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).waitFor();
+      await wp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).first().waitFor();
       await wp.reload();
       await openSettings(wp);
       await wp.locator('img[data-testid="cover"]').waitFor();
@@ -1171,7 +1172,7 @@ export async function runAdminUiE2E(o) {
       check(`[${label}] 共同編集者は編集画面を開けるが、共同編集者の変更欄と公開ボタンは出ない`, (await kp.getByLabel('メンバーを追加する').count()) === 0 && (await kp.getByRole('button', { name: /^(公開する|公開内容を更新)$/ }).count()) === 0 && /追加・削除ができるのは、作者と編集者/.test(await kp.locator('main').innerText()));
       await kp.getByLabel('タイトル（必須）').fill(`画像の記事(${label})・共同編集`);
       await kp.getByRole('button', { name: '下書き保存', exact: true }).click();
-      await kp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).waitFor();
+      await kp.locator('.ui-toast.success').filter({ hasText: '下書きを保存しました' }).first().waitFor();
       check(`[${label}] 共同編集者は本文を保存できる`, true);
       await wp.getByRole('button', { name: `共同候補(${label})さんを外す` }).click();
       await wp.getByRole('button', { name: 'メンバーを保存する' }).click();
