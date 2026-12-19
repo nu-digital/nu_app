@@ -122,13 +122,13 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 	// 応答（P1-4a）: メンション・返信・DM・times。ぬるの頭脳は実Claude APIに繋ぐ（上限はbudgetが守る）
 	tracker := budget.New(db, budget.Config{}, nil)
 	claude := llm.NewAnthropic(cfg.AnthropicKey)
-	br := &brain.Brain{LLM: claude, Budget: tracker, State: brainState{db}, Memory: db, Reminders: db, Audit: db, Facts: db, Recall: store.RecallSource{S: db}, Minimal: cfg.Minimal, People: db, Portal: &site.Portal{APIURL: cfg.SiteAPIURL, Token: cfg.PortalToken, PortalURL: cfg.PortalURL}, Site: &site.Client{APIURL: cfg.SiteAPIURL, SiteURL: cfg.SiteURL}, Log: log}
+	br := &brain.Brain{LLM: claude, Budget: tracker, State: brainState{db}, Memory: db, Reminders: db, Audit: db, Facts: db, Recall: store.RecallSource{S: db}, Minimal: cfg.LimitedTools(), People: db, Assist: db, Portal: &site.Portal{APIURL: cfg.SiteAPIURL, Token: cfg.PortalToken, PortalURL: cfg.PortalURL}, Site: &site.Client{APIURL: cfg.SiteAPIURL, SiteURL: cfg.SiteURL}, Log: log}
 	resp := &responder.Responder{Ctl: ctl, Brain: br, Hist: db, Mem: db, Send: gw, Img: discord.NewImageFetcher(),
-		Reacts: reactionsFor(cfg.Minimal, db), BotID: gw.BotUserID, TimesChannel: int64(cfg.TimesChannel), Log: log}
+		Reacts: reactionsFor(cfg.Quiet(), db), BotID: gw.BotUserID, TimesChannel: int64(cfg.TimesChannel), Log: log}
 	gw.SetTimesChannel(cfg.TimesChannel)
-	sch := &schedule.Scheduler{Ctl: ctl, Budget: tracker, Brain: br, Post: gw, Notify: gw, Rem: db, Mem: db, Set: db, TimesCh: int64(cfg.TimesChannel), BotID: gw.BotUserID, Log: log, Minimal: cfg.Minimal}
+	sch := &schedule.Scheduler{Ctl: ctl, Budget: tracker, Brain: br, Post: gw, Notify: gw, Rem: db, Mem: db, Set: db, TimesCh: int64(cfg.TimesChannel), BotID: gw.BotUserID, Log: log, Minimal: cfg.Quiet()}
 	gw.OnIncoming = resp.Handle
-	if !cfg.Minimal {
+	if !cfg.Quiet() {
 		gw.OnJoin = sch.Greet
 	}
 	if err := gw.Open(); err != nil {
@@ -165,11 +165,11 @@ func runEnabled(ctx context.Context, log *slog.Logger, cfg config.Config, st *he
 			}
 		}
 	}()
-	if cfg.Minimal {
-		log.Info("機能を絞って動きます（NUL_SCOPE=minimal）: 自発投稿・リアクション・日誌・振り返り・内省・サイト/物品/Web検索は止めています")
+	if cfg.Quiet() {
+		log.Info("自発的な動きを止めて動きます", "scope", cfg.Scope)
 	}
 	go func() { // 内省（毎晩。Batch API）
-		if cfg.Minimal {
+		if !cfg.Introspects() {
 			return
 		}
 		t := time.NewTicker(15 * time.Minute)

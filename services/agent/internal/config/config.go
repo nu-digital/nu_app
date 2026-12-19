@@ -25,9 +25,12 @@ type Config struct {
 	SiteURL      string // 公式サイトのURL（案内用）
 	AdminRole    uint64
 	HealthAddr   string
-	// Minimal は、機能を「メンションへの返答・Discordの過去ログからの情報取得・週報月報」に絞る（NUL_SCOPE。既定はminimal。"full"で全機能）。
-	// 絞ると、自発投稿・リアクション・日誌・振り返り・内省（知識）・新メンバーへの一言・最初の挨拶・公式サイト/物品/Web検索を止める。
-	Minimal bool
+	// Scope は動かす機能の範囲（NUL_SCOPE）。既定は "assist"。
+	//   assist  = 自発投稿・リアクション・日誌・振り返り・新メンバーへの一言・最初の挨拶・気分の更新はしない。返答・ログ取得・週報月報・
+	//             サイト/物品/Web検索・内省（知識）・会話の記憶・団体運営の補佐ツールは使う。
+	//   minimal = assist からさらに、サイト/物品/Web検索と内省（知識の抽出）も止める。
+	//   full    = 全機能。
+	Scope string
 }
 
 // Load は環境変数を読む。getenv を差し替えて試験できる。
@@ -44,7 +47,7 @@ func Load(getenv func(string) string) (Config, error) {
 		PortalURL:    orDefault(getenv("NUL_PORTAL_URL"), "https://app.nu-digital.jp"),
 		PortalToken:  strings.TrimSpace(getenv("NUL_PORTAL_API_TOKEN")),
 		HealthAddr:   orDefault(getenv("NUL_HEALTH_ADDR"), "127.0.0.1:8090"),
-		Minimal:      strings.ToLower(orDefault(getenv("NUL_SCOPE"), "minimal")) != "full",
+		Scope:        normalizeScope(getenv("NUL_SCOPE")),
 	}
 	var errs []error
 	for _, f := range []struct {
@@ -64,6 +67,23 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	return c, errors.Join(errs...)
 }
+
+func normalizeScope(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "full", "minimal":
+		return v
+	}
+	return "assist"
+}
+
+// Quiet は、自発的な動き（自発投稿・リアクション・日誌・振り返り・一言・挨拶・気分）を止めるか（full以外）。
+func (c Config) Quiet() bool { return c.Scope != "full" }
+
+// LimitedTools は、サイト/物品/Web検索を提示しないか（minimalだけ）。
+func (c Config) LimitedTools() bool { return c.Scope == "minimal" }
+
+// Introspects は、毎晩の内省（知識の抽出）を動かすか（minimal以外）。
+func (c Config) Introspects() bool { return c.Scope != "minimal" }
 
 func orDefault(v, d string) string {
 	if v = strings.TrimSpace(v); v != "" {

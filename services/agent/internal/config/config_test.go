@@ -57,3 +57,21 @@ func TestDatabaseURLEscapesPassword(t *testing.T) {
 		t.Errorf("%s", u)
 	}
 }
+
+func TestScope(t *testing.T) {
+	for _, c := range []struct {
+		in                      string
+		scope                   string
+		quiet, limited, introsp bool
+	}{{"", "assist", true, false, true}, {"assist", "assist", true, false, true}, {"MINIMAL", "minimal", true, true, false}, {"full", "full", false, false, true}, {"でたらめ", "assist", true, false, true}} {
+		cfg, _ := Load(func(k string) string {
+			if k == "NUL_SCOPE" {
+				return c.in
+			}
+			return ""
+		})
+		if cfg.Scope != c.scope || cfg.Quiet() != c.quiet || cfg.LimitedTools() != c.limited || cfg.Introspects() != c.introsp {
+			t.Errorf("%q: %+v", c.in, cfg)
+		}
+	}
+}

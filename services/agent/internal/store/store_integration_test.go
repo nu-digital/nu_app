@@ -972,3 +972,23 @@ func TestPersonMemoryConversationsAndForgetting(t *testing.T) {
 		t.Error("忘れてで記憶が残った")
 	}
 }
+
+// 本人の公開発言だけ（DM・非公開・Bot・他人・古い発言は含まない）。
+func TestPublicMessagesByAuthor(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	add := func(id int64, kind string, author int64, bot, pub bool, ago time.Duration) {
+		_ = s.UpsertMessage(ctx, store.Message{ID: id, ChannelID: 1, Kind: kind, AuthorID: author, AuthorName: "n", Content: "本文", CreatedAt: now.Add(-ago), IsBot: bot, Public: pub})
+	}
+	add(1, "guild", 7, false, true, time.Hour)
+	add(2, "guild", 7, false, false, time.Hour)
+	add(3, "dm", 7, false, true, time.Hour)
+	add(4, "guild", 8, false, true, time.Hour)
+	add(5, "guild", 7, true, true, time.Hour)
+	add(6, "guild", 7, false, true, 40*24*time.Hour)
+	got, err := s.PublicMessagesByAuthor(ctx, 7, now.AddDate(0, 0, -14), 10)
+	if err != nil || len(got) != 1 || got[0].ID != 1 {
+		t.Fatalf("本人の公開発言だけ: %+v %v", got, err)
+	}
+}
