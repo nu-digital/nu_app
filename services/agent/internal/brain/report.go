@@ -41,7 +41,7 @@ func (b *Brain) Report(ctx context.Context, in ReportInput) (string, error) {
 	default:
 		u.WriteString("\n【お願い】今週のサーバーの動きについて、timesに載せる週報を書く。")
 	}
-	fmt.Fprintf(&u, "まとめサイト風に、見出し（1行）・要点（箇条書き3〜6個。誰かの個人的な事情や、連絡先などは書かない）・最後にぬるの一言。1500文字以内。材料に無いことは書かない。題: %s", in.Title)
+	fmt.Fprintf(&u, "まとめサイト風に、見出し（1行）・要点（箇条書き3〜6個。誰かの個人的な事情や、連絡先などは書かない）。1500文字以内。材料に無いことは書かない。題: %s", in.Title)
 	system := llm.Message{Role: llm.System, Blocks: []llm.Block{{Type: llm.Text, Text: Describe(st, b.now(), 0, "ぬるのtimes（週報・月報を書く）")}}}
 	user := llm.Message{Role: llm.User, Blocks: []llm.Block{{Type: llm.Text, Text: u.String()}}}
 	model, effort := llm.Sonnet, "low"
