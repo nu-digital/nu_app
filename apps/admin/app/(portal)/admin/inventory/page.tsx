@@ -51,6 +51,7 @@ function AdminInventory() {
     };
   }, [version]);
 
+  // 入力の更新は、必ず直前の状態から作る（カテゴリの初期値の読み込みと重なっても、選択済みのカテゴリを消さない）
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -61,7 +62,7 @@ function AdminInventory() {
       created = await createItem({ name: f.name.trim(), categoryId: f.categoryId, location: f.location.trim(), description: f.description.trim(), mode: "quantity", totalQuantity: f.total });
       if (images.length > 0) await commitImages(created.id, images);
       toast("success", `「${created.name}」を登録しました。`);
-      setF({ ...f, name: "", description: "", location: "" });
+      setF((cur) => ({ ...cur, name: "", description: "", location: "" }));
       setImages([]);
       setVersion((v) => v + 1);
     } catch (e2) {
@@ -93,13 +94,13 @@ function AdminInventory() {
             <span className="label" id="n-photo-label">写真（任意）</span>
             <ItemImagesEditor entries={images} onChange={setImages} onError={setError} busy={busy} />
           </div>
-          <div className="field"><TextField id="n-name" label="名前（必須）" required maxLength={100} value={f.name} onChange={(value: string) => setF({ ...f, name: value })} /></div>
-          <Select id="n-cat" label="カテゴリ" value={f.categoryId} onChange={(v) => setF({ ...f, categoryId: v })}>
+          <div className="field"><TextField id="n-name" label="名前（必須）" required maxLength={100} value={f.name} onChange={(value: string) => setF((cur) => ({ ...cur, name: value }))} /></div>
+          <Select id="n-cat" label="カテゴリ" value={f.categoryId} onChange={(v) => setF((cur) => ({ ...cur, categoryId: v }))}>
             {categories.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
           </Select>
-          <div className="field"><TextField id="n-loc" label="保管場所" maxLength={50} value={f.location} onChange={(value: string) => setF({ ...f, location: value })} /></div>
-          <Textarea id="n-desc" label="説明" rows={3} maxLength={1000} value={f.description} onChange={(v) => setF({ ...f, description: v })} />
-          <div className="field"><label htmlFor="n-total">総数</label><input id="n-total" className="input" type="number" min={1} inputMode="numeric" value={f.total} onChange={(e) => setF({ ...f, total: Math.max(1, Number(e.target.value) || 1) })} /></div>
+          <div className="field"><TextField id="n-loc" label="保管場所" maxLength={50} value={f.location} onChange={(value: string) => setF((cur) => ({ ...cur, location: value }))} /></div>
+          <Textarea id="n-desc" label="説明" rows={3} maxLength={1000} value={f.description} onChange={(v) => setF((cur) => ({ ...cur, description: v }))} />
+          <div className="field"><label htmlFor="n-total">総数</label><input id="n-total" className="input" type="number" min={1} inputMode="numeric" value={f.total} onChange={(e) => setF((cur) => ({ ...cur, total: Math.max(1, Number(e.target.value) || 1) }))} /></div>
           <Button fullWidth={false} type="submit" disabled={busy || !f.name.trim() || !f.categoryId}>{busy ? "登録しています…" : "登録する"}</Button>
         </form>
       </section>
